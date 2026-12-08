@@ -163,27 +163,29 @@ In plain words: even for a good team, 11-2 in close games is unusual. That is th
 
 Win probability is nflverse's play-by-play estimate of each team's chance of winning, based on the score, time left, field position, down and distance. In **5 of the 11 close wins** Denver's chance fell below 25% at some point, and in 3 it fell below 10% (Wk 5 @ PHI at 4%, Wk 7 vs NYG at 1%, Wk 13 @ WAS at 8%).
 
+**Comebacks and opponents.** Denver trailed at some point in the fourth quarter or overtime in **5 of the 11 close wins** (by up to 19 points). Across the league (2010–2024, 2,018 one-score wins), the winner trailed in the fourth quarter 45% of the time, so that part is about normal. By opponent: 5-2 in close games against teams in the top half of the league by 2025 efficiency, 6-0 against the bottom half. In the table, *Opp. rank* is the opponent's 2025 efficiency rank (of 32) and *Q4 deficit* is the most Denver trailed by in the fourth quarter or overtime (– = never behind).
+
 *How to read the chart:* the line is Denver's chance of winning from kick-off to the final whistle. A line that dips far below the gray 50% mark and still finishes at 100% is a comeback.
 
 The two playoff games are covered separately in section 14.
 
 ![Small multiples of Denver's win probability in each close win](figures/2_win_probability_close_wins.png)
 
-| Game | Result | Low win % | TO margin | Q4 off EPA | Q4 def EPA | Luck (WP pts) |
-|---|---|---|---|---|---|---|
-| Wk 1 vs TEN | W 20-12 | 39% | 0 | -1.0 | +10.5 | -37 |
-| Wk 2 @ IND | L 28-29 | 0% | -1 | +1.4 | +0.8 | -6 |
-| Wk 3 @ LAC | L 20-23 | 0% | +2 | -2.7 | -6.0 | +7 |
-| Wk 5 @ PHI | W 21-17 | 4% | 0 | +12.3 | +6.3 | +5 |
-| Wk 6 @ NYJ | W 13-11 | 28% | -1 | -4.0 | +6.8 | +11 |
-| Wk 7 vs NYG | W 33-32 | 1% | +1 | +20.9 | -9.9 | -16 |
-| Wk 9 @ HOU | W 18-15 | 11% | 0 | +2.0 | +7.3 | -25 |
-| Wk 10 vs LV | W 10-7 | 25% | -1 | -4.7 | +3.7 | +32 |
-| Wk 11 vs KC | W 22-19 | 29% | +1 | -4.2 | -1.9 | +11 |
-| Wk 13 @ WAS | W 27-26 | 8% | 0 | +0.6 | -2.0 | -48 |
-| Wk 14 @ LV | W 24-17 | 42% | 0 | -0.4 | -2.9 | +2 |
-| Wk 15 vs GB | W 34-26 | 19% | +1 | -4.0 | +5.7 | +9 |
-| Wk 17 @ KC | W 20-13 | 25% | -1 | +4.1 | +2.6 | -11 |
+| Game | Result | Opp. rank | Low win % | Q4 deficit | TO margin | Q4 off EPA | Q4 def EPA | Luck (WP pts) |
+|---|---|---|---|---|---|---|---|---|
+| Wk 1 vs TEN | W 20-12 | #31 | 39% | – | 0 | -1.0 | +10.5 | -37 |
+| Wk 2 @ IND | L 28-29 | #10 | 0% | 1 | -1 | +1.4 | +0.8 | -6 |
+| Wk 3 @ LAC | L 20-23 | #12 | 0% | 3 | +2 | -2.7 | -6.0 | +7 |
+| Wk 5 @ PHI | W 21-17 | #8 | 4% | 14 | 0 | +12.3 | +6.3 | +5 |
+| Wk 6 @ NYJ | W 13-11 | #32 | 28% | 1 | -1 | -4.0 | +6.8 | +11 |
+| Wk 7 vs NYG | W 33-32 | #23 | 1% | 19 | +1 | +20.9 | -9.9 | -16 |
+| Wk 9 @ HOU | W 18-15 | #7 | 11% | 8 | 0 | +2.0 | +7.3 | -25 |
+| Wk 10 vs LV | W 10-7 | #30 | 25% | – | -1 | -4.7 | +3.7 | +32 |
+| Wk 11 vs KC | W 22-19 | #13 | 29% | 3 | +1 | -4.2 | -1.9 | +11 |
+| Wk 13 @ WAS | W 27-26 | #29 | 8% | – | 0 | +0.6 | -2.0 | -48 |
+| Wk 14 @ LV | W 24-17 | #30 | 42% | – | 0 | -0.4 | -2.9 | +2 |
+| Wk 15 vs GB | W 34-26 | #9 | 19% | – | +1 | -4.0 | +5.7 | +9 |
+| Wk 17 @ KC | W 20-13 | #13 | 25% | – | -1 | +4.1 | +2.6 | -11 |
 
 ### 7. What decided the close games: fourth quarters, not takeaways
 
@@ -353,9 +355,13 @@ Everything else on this page is about 2025 and stays as it was written. This sec
 
 **2026 so far (12 games, through week 13):** 9-3 overall and **6-0 in one-score games**. But the team underneath has changed. Net efficiency has dropped to +0.033 (#12 of 32, against #6 in 2025), with the offence #14 in EPA per play (#13 in 2025) and the defence #11 (#8 in 2025). Their record is +2.1 wins ahead of their points scored and allowed. A team this efficient would expect to win about 53% of close games, so winning all 6 has a 2.2% chance.
 
-**And this time the bounces are going Denver's way.** Chance plays in the close games added **+171 points of win probability** (about 1.7 wins), positive in 6 of 6 games: interception-worthy throws +0.67 wins, 4th-down outcomes +0.48 wins, fumble recoveries +0.35 wins, opponents' kicks +0.22 wins. Over the whole season Denver's chance-play luck is +1.36 wins, #1 of 32; in 2025 it was -0.75 (#25). Replaying the close games with chance plays at normal rates gives about 4.2 wins out of 6.
+**And this time the bounces are going Denver's way.** Chance plays in the close games added **+171 points of win probability** (about 1.7 wins), positive in 6 of 6 games: interception-worthy throws +0.67 wins, 4th-down outcomes +0.48 wins, fumble recoveries +0.35 wins, opponents' kicks +0.22 wins. Over the whole season Denver's chance-play luck is +1.36 wins, #1 of 32; in 2025 it was -0.75 (#25). Replaying the close games with chance plays at normal rates gives about 4.2 wins out of 6. In the 6 close wins of 2026, Denver trailed in the fourth quarter in 5 (a typical close-game winner: 45%; so far these wins have been late comebacks more often than usual), and 4 of them came against teams in the top half of the league by 2026 efficiency so far.
 
 Across 2024–2026 (same coach and QB), Denver are 18-8 in one-score games against 14.8 expected. The chance of 18 or more at their expected rates is 14.0%.
+
+**Three seasons side by side (same coach and QB).** The close-game record went 1-6 → 11-2 → 6-0. Over the same seasons, overall efficiency ranked #8, #6, #12, fourth-quarter efficiency ranked #4, #2, #6, and chance-play luck ranked #4, #25, #1, so the record has moved far more than the team underneath it. Denver's last five games average +0.068 net EPA per play, against +0.033 for the 2026 season so far.
+
+*How to read the chart:* each dot is one game. A dot above zero means Denver out-played the opponent per play. The solid line smooths the last five games so a trend is easier to see; the dashed line is the season average. The orange and blue dots are the close games; they sit in the middle of the range rather than at the top, because evenly played games are the ones that tend to end close.
 
 **What the live check means:** the winning has continued, but the profile behind it hasn't. In 2025 Denver were a top-6 team whose bounces went against them; in 2026 they are a #12 team whose bounces rank #1 in the league. That is the pattern the model expects to fade: the close wins now lean on chance plays rather than on underlying quality. The regression warning still stands; it just hasn't shown up in the results yet. A real late-game edge can't be ruled out, but 6 close games is a small sample, so this is worth re-running at the end of the season.
 
@@ -363,12 +369,14 @@ Across 2024–2026 (same coach and QB), Denver are 18-8 in one-score games again
 
 **Where the test stands now:** no close games in the test window yet (5 regular-season games left).
 
-| Season | Record | One-score | Expected one-score wins | Net EPA/play (rank) |
-|---|---|---|---|---|
-| 2023 | 8-9 | 5-4 | 4.1 of 9 | -0.064 (#25) |
-| 2024 | 10-7 | 1-6 | 4.1 of 7 | +0.108 (#8) |
-| 2025 | 14-3 | 11-2 | 7.5 of 13 | +0.097 (#6) |
-| 2026 (thru wk 13) | 9-3 | 6-0 | 3.2 of 6 | +0.033 (#12) |
+![Dot chart of Denver's net EPA per play in every game from 2024 to 2026, with a rolling five-game average](figures/11_denver_trajectory.png)
+
+| Season | Record | One-score | Expected one-score wins | Net EPA/play (rank) | Q4/OT net EPA/play (rank) | Chance-play luck, wins (rank) |
+|---|---|---|---|---|---|---|
+| 2023 | 8-9 | 5-4 | 4.1 of 9 | -0.064 (#25) | +0.119 (#7) | +0.00 (#16) |
+| 2024 | 10-7 | 1-6 | 4.1 of 7 | +0.108 (#8) | +0.206 (#4) | +1.44 (#4) |
+| 2025 | 14-3 | 11-2 | 7.5 of 13 | +0.097 (#6) | +0.218 (#2) | -0.75 (#25) |
+| 2026 (thru wk 13) | 9-3 | 6-0 | 3.2 of 6 | +0.033 (#12) | +0.150 (#6) | +1.36 (#1) |
 
 ### 16. Do the findings survive different choices?
 

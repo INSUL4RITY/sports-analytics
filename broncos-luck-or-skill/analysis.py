@@ -340,6 +340,9 @@ def close_games(tg: pd.DataFrame, pbp: pd.DataFrame, season: int, game_type="REG
         # The single play that swung the game most towards Denver
         dwpa = np.where(p.posteam == TEAM, p.wpa, -p.wpa)
         top = p.iloc[int(np.nanargmax(dwpa))]
+        # Denver's score margin before each 4th-quarter/OT snap: did they ever trail late?
+        q4 = p[(p.qtr >= 4) & p.posteam.notna() & p.score_differential.notna()]
+        q4_diff = np.where(q4.posteam == TEAM, q4.score_differential, -q4.score_differential)
         rows.append({
             "game_id": g.game_id, "game": label, "week": g.week, "opp": g.opp,
             "home": g.home, "den_pts": int(g.pf), "opp_pts": int(g.pa),
@@ -359,6 +362,7 @@ def close_games(tg: pd.DataFrame, pbp: pd.DataFrame, season: int, game_type="REG
             "den_4th_conv": int(((go.posteam == TEAM) & (go.fourth_down_converted == 1)).sum()),
             "q4_off_epa": float(bsum["Q4/OT offence"]), "q4_def_epa": float(bsum["Q4/OT defence"]),
             "net_epa": float(bsum.sum()),
+            "q4_max_deficit": int(max(0, -q4_diff.min())) if len(q4_diff) else 0,
             "top_play_wpa": float(np.nanmax(dwpa)),
             "top_play": f"Q{int(top.qtr)}: " + str(top.desc)[:140],
         })
@@ -735,6 +739,43 @@ def denver_seasons(m: pd.DataFrame) -> pd.DataFrame:
     d["os_record"] = [record(w, g) for w, g in zip(d.os_wins, d.os_games)]
     return d[["season", "games", "wins", "record", "pf", "pa", "pyth_wins", "epa_wins", "net_epa",
               "net_epa_rank", "os_games", "os_wins", "os_record", "exp_os_pct", "exp_os_wins"]]
+
+
+def comeback_baseline(tg: pd.DataFrame, pbp: pd.DataFrame, seasons=FIT) -> dict:
+    """League-wide: in what share of one-score wins did the winner trail at some point in the 4th quarter/OT?"""
+    p = pbp[(pbp.qtr >= 4) & pbp.posteam.notna() & pbp.score_differential.notna() & pbp.season.isin(seasons)
+            & (pbp.season_type == "REG")]
+    hd = np.where(p.posteam == p.home_team, p.score_differential, -p.score_differential)   # home team's margin
+    g = pd.DataFrame({"game_id": p.game_id.values, "hd": hd}).groupby("game_id").hd.agg(["min", "max"])
+    w = tg[(tg.win == 1) & tg.one_score & (tg.game_type == "REG") & tg.season.isin(seasons)
+           & tg.game_id.isin(g.index)]
+    trailed = np.where(w.home == 1, w.game_id.map(g["min"]) < 0, w.game_id.map(g["max"]) > 0)
+    return {"share_trailed_q4": float(trailed.mean()), "n_wins": len(w),
+            "seasons": f"{min(seasons)}–{max(seasons)}"}
+
+
+def season_extras(pbp: pd.DataFrame, luck_by_season: pd.DataFrame, seasons) -> pd.DataFrame:
+    """Denver's 4th-quarter/OT net EPA per play and chance-play luck each season, with league ranks."""
+    s = scrimmage(pbp[(pbp.qtr >= 4) & pbp.season.isin(seasons) & (pbp.season_type == "REG")])
+    off = s.groupby(["season", "posteam"]).epa.mean().rename_axis(["season", "team"])
+    dfn = s.groupby(["season", "defteam"]).epa.mean().rename_axis(["season", "team"])
+    q4 = (off - dfn).rename("q4_net").reset_index()
+    q4["q4_rank"] = q4.groupby("season").q4_net.rank(ascending=False).astype(int)
+    lk = luck_by_season[luck_by_season.season.isin(seasons)].copy()
+    lk["luck_rank"] = lk.groupby("season").luck.rank(ascending=False).astype(int)
+    return (q4[q4.team == TEAM].merge(lk[lk.team == TEAM], on=["season", "team"], how="left")
+            .drop(columns="team").reset_index(drop=True))
+
+
+def trajectory_games(tg: pd.DataFrame, pbp: pd.DataFrame, epa: pd.DataFrame, years) -> pd.DataFrame:
+    """Every regular-season game 2024 on, with Denver's net EPA per play and a rolling 5-game average."""
+    logs = []
+    for yr in years:
+        lg = game_log(tg, pbp, epa, yr).sort_values("week")
+        lg["season"] = yr
+        lg["rolling5"] = lg.den_net_epa.rolling(5, min_periods=3).mean()   # resets each season
+        logs.append(lg)
+    return pd.concat(logs, ignore_index=True)
 
 
 # ---------------------------------------------------------------------------
@@ -1454,6 +1495,47 @@ def chart_two_seasons(tg: pd.DataFrame, years=(2024, 2025)):
     save(fig, "10_2024_vs_2025")
 
 
+def chart_trajectory(traj: pd.DataFrame, seasons: pd.DataFrame):
+    ys = sorted(traj.season.unique())
+    sn = seasons.set_index("season")
+    recs = [sn.loc[y, "os_record"] for y in ys]
+    slipped = sn.loc[ys[-1], "net_epa"] < sn.loc[SEASON, "net_epa"]
+    fig, ax = frame(3.6, f"Close-game records went {' → '.join(recs)}; "
+                         + ("efficiency has slipped since 2025" if slipped else "efficiency rose too"),
+                    "Each dot is one regular-season game: Denver's net EPA per play (offence minus defence). "
+                    "Orange = one-score win, blue = one-score loss, gray = other games. Line = rolling 5-game "
+                    "average; dashed = season average.")
+    ax = ax[0, 0]
+    gap, x0 = 3, 0
+    ax.axhline(0, color=MUTED, lw=1)
+    top = traj.den_net_epa.max()
+    for y in ys:
+        d = traj[traj.season == y].reset_index(drop=True)
+        x = x0 + np.arange(len(d))
+        close = d.one_score.values
+        col = np.where(~close, GRAY, np.where(d.result == "W", ORANGE, BLUE))
+        ax.scatter(x, d.den_net_epa, s=np.where(close, 46 if L["phone"] else 60, 22), color=col,
+                   edgecolor=SURFACE, linewidth=1, zorder=3)
+        ax.plot(x, d.rolling5, color=NAVY, lw=2.2, zorder=4)
+        ax.hlines(sn.loc[y, "net_epa"], x[0] - 0.4, x[-1] + 0.4, color=NAVY, lw=1.2, ls=(0, (3, 2)), zorder=2)
+        lab = f"{y}{' (so far)' if y == LIVE else ''}\n{sn.loc[y, 'record']}, close {sn.loc[y, 'os_record']}"
+        if L["phone"]:
+            lab = f"{y}\n{sn.loc[y, 'record']}\nclose {sn.loc[y, 'os_record']}"
+        ax.text((x[0] + x[-1]) / 2, top + 0.08, lab, ha="center", va="bottom", fontsize=fs(9.5), color=INK,
+                linespacing=1.25)
+        x0 = x[-1] + gap
+    lo = traj.den_net_epa.min()
+    ax.set_ylim(lo - 0.05, top + (0.42 if L["phone"] else 0.32))
+    ticks = np.arange(np.ceil(lo / 0.2) * 0.2, top + 0.001, 0.2)   # no ticks up among the season labels
+    ax.set_yticks(ticks, [f"{t:+.1f}" if abs(t) > 1e-9 else "0" for t in ticks])
+    ax.set_xlim(-1, x0 - gap + 1)
+    ax.set_xticks([])
+    ax.set_ylabel("Net EPA per play")
+    ax.grid(axis="x", visible=False)
+    fig.subplots_adjust(left=0.2 if L["phone"] else 0.11)
+    save(fig, "11_denver_trajectory")
+
+
 def _rec(tg, yr):
     g = tg[(tg.team == TEAM) & (tg.season == yr) & (tg.game_type == "REG")]
     return g.win.sum(), len(g)
@@ -1590,6 +1672,7 @@ def main():
 
     # 6. Denver across seasons + live check
     seasons = denver_seasons(m)
+    seasons = seasons.merge(season_extras(pbp, luck_by_season, seasons.season.tolist()), on="season", how="left")
     lv = seasons[seasons.season == LIVE].iloc[0]
     live_ts = ts[(ts.team == TEAM) & (ts.season == LIVE)].iloc[0]
     games26, tl26, bk26, _ = close_games(tg, pbp, LIVE)
@@ -1663,6 +1746,8 @@ def main():
     po_tab["round"] = po_tab.week.map({19: "Wild card", 20: "Divisional", 21: "AFC Championship", 22: "Super Bowl"})
     reg_q4 = float((bk["Q4/OT offence"] + bk["Q4/OT defence"]).mean())   # per regular-season close game
     s24 = seasons[seasons.season == 2024].iloc[0]
+    traj = trajectory_games(tg, pbp, epa, (2024, SEASON, LIVE))
+    cb = comeback_baseline(tg, pbp)
 
     scorecard = [
         ("High", f"Denver were a good team, but {den.wins:.0f} wins overstated their underlying level.",
@@ -1733,6 +1818,7 @@ def main():
         chart_game_log(log)
         chart_win_range(wr)
         chart_two_seasons(tg)
+        chart_trajectory(traj, seasons)
     L.update(LAYOUTS["desktop"])
     chart_card(verdict, [
         (record(den.wins, int(den.games)), "2025 regular-season record"),
@@ -1758,6 +1844,7 @@ def main():
     g26.to_csv(OUT / f"close_games_{LIVE}.csv", index=False)
     checks.to_csv(OUT / "figure_checks.csv", index=False)
     log.round(3).to_csv(OUT / "game_log_2025.csv", index=False)
+    traj.round(3).to_csv(OUT / "denver_games_2024_onward.csv", index=False)
     prof.round(4).to_csv(OUT / "offence_defence_profile.csv", index=False)
     near.round(3).to_csv(OUT / "matched_teams.csv", index=False)
     y2y.to_csv(OUT / "denver_2024_vs_2025.csv", index=False)
@@ -1783,7 +1870,8 @@ def main():
     }
     F["live_detail"] = live_x
     F["prereg"] = prereg
-    R = {"live": live_x, "log": log, "prof": prof, "wr": wr, "mm": mm, "cgm": cgm, "near": near, "ms": ms, "rb": rb, "y2y": y2y,
+    F["comeback_baseline"] = cb
+    R = {"live": live_x, "log": log, "traj": traj, "cb": cb, "prof": prof, "wr": wr, "mm": mm, "cgm": cgm, "near": near, "ms": ms, "rb": rb, "y2y": y2y,
          "po": po_tab, "po_bk": po_bk, "reg_q4": reg_q4, "scorecard": scorecard, "prereg": prereg,
          "po_qb": playoff_qb_notes(sched, po_tab, args.refresh)}
     (OUT / "findings.json").write_text(json.dumps(F, indent=2, default=float))
@@ -1929,18 +2017,42 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
 
     below = wins[wins.min_wp < 0.25]
     below10 = wins[wins.min_wp < 0.10]
+    orank = games.game_id.map(R["log"].set_index("game_id").opp_rank)
     gt = games.assign(**{
         "Game": games.game, "Result": [f"{r} {a}-{b}" for r, a, b in zip(games.result, games.den_pts, games.opp_pts)],
-        "Low win %": games.lowest_win_chance, "TO margin": games.to_margin.map(lambda x: f"{x:+d}" if x else "0"),
+        "Opp. rank": orank.map(lambda r: f"#{int(r)}"),
+        "Low win %": games.lowest_win_chance,
+        "Q4 deficit": games.q4_max_deficit.map(lambda x: str(x) if x else "–"),
+        "TO margin": games.to_margin.map(lambda x: f"{x:+d}" if x else "0"),
         "Q4 off EPA": games.q4_off_epa.map(lambda x: f"{x:+.1f}"),
         "Q4 def EPA": games.q4_def_epa.map(lambda x: f"{x:+.1f}"),
         "Luck (WP pts)": games.chance_play_luck_pts.map(lambda x: f"{x:+d}"),
-    })[["Game", "Result", "Low win %", "TO margin", "Q4 off EPA", "Q4 def EPA", "Luck (WP pts)"]]
+    })[["Game", "Result", "Opp. rank", "Low win %", "Q4 deficit", "TO margin", "Q4 off EPA", "Q4 def EPA",
+        "Luck (WP pts)"]]
+    cbk = R["cb"]
+    back = wins[wins.q4_max_deficit > 0]
+    share_back, base = len(back) / len(wins), cbk["share_trailed_q4"]
+    top_half = orank <= 16
+    top_g, bot_g = games[top_half], games[~top_half]
+    comeback_para = (
+        f"**Comebacks and opponents.** Denver trailed at some point in the fourth quarter or overtime in "
+        f"**{len(back)} of the {len(wins)} close wins**"
+        + (f" (by up to {back.q4_max_deficit.max()} points)" if len(back) else "")
+        + f". Across the league ({cbk['seasons']}, {cbk['n_wins']:,} one-score wins), the winner trailed in the "
+        f"fourth quarter {pct(base)} of the time, "
+        + ("so Denver leaned on late comebacks more than a typical close-game winner. " if share_back > base + 0.1 else
+           "so Denver protected leads more often than a typical close-game winner. " if share_back < base - 0.1 else
+           "so that part is about normal. ")
+        + f"By opponent: {record((top_g.result == 'W').sum(), len(top_g))} in close games against teams in the top "
+        f"half of the league by 2025 efficiency, {record((bot_g.result == 'W').sum(), len(bot_g))} against the "
+        "bottom half. In the table, *Opp. rank* is the opponent's 2025 efficiency rank (of 32) and *Q4 deficit* "
+        "is the most Denver trailed by in the fourth quarter or overtime (– = never behind).")
     S.append(dict(id="games", title=f"4. The {len(wins)} close wins, one by one", paras=[
         "Win probability is nflverse's play-by-play estimate of each team's chance of winning, based on the "
         f"score, time left, field position, down and distance. In **{len(below)} of the {len(wins)} close wins** "
         f"Denver's chance fell below 25% at some point, and in {len(below10)} it fell below 10% "
         f"({', '.join(f'{g} at {pct(w)}' for g, w in zip(below10.game, below10.min_wp))}).",
+        comeback_para,
         "*How to read the chart:* the line is Denver's chance of winning from kick-off to the final whistle. "
         "A line that dips far below the gray 50% mark and still finishes at 100% is a comeback.",
         f"The two playoff games are covered separately in section {SECTION_ORDER.index('playoffs')}.",
@@ -2038,8 +2150,37 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         "Record": seasons.record, "One-score": seasons.os_record,
         "Expected one-score wins": [f"{e:.1f} of {int(g)}" for e, g in zip(seasons.exp_os_wins, seasons.os_games)],
         "Net EPA/play (rank)": [f"{v:+.3f} (#{r})" for v, r in zip(seasons.net_epa, seasons.net_epa_rank)],
-    })[["Season", "Record", "One-score", "Expected one-score wins", "Net EPA/play (rank)"]]
+        "Q4/OT net EPA/play (rank)": [f"{v:+.3f} (#{int(r)})" for v, r in zip(seasons.q4_net, seasons.q4_rank)],
+        "Chance-play luck, wins (rank)": [f"{v:+.2f} (#{int(r)})" if pd.notna(v) else "–"
+                                          for v, r in zip(seasons.luck, seasons.luck_rank)],
+    })[["Season", "Record", "One-score", "Expected one-score wins", "Net EPA/play (rank)",
+        "Q4/OT net EPA/play (rank)", "Chance-play luck, wins (rank)"]]
     s24 = seasons[seasons.season == 2024].iloc[0]
+    tr = seasons[seasons.season >= 2024].set_index("season")
+    traj = R["traj"]
+    last5 = traj[traj.season == LIVE].den_net_epa.tail(5).mean()
+    eff_ranks = [int(tr.loc[y, "net_epa_rank"]) for y in tr.index]
+    trajectory_para = (
+        f"**Three seasons side by side (same coach and QB).** The close-game record went "
+        f"{' → '.join(tr.os_record)}. Over the same seasons, overall efficiency ranked "
+        f"{', '.join(f'#{r}' for r in eff_ranks)}, fourth-quarter efficiency ranked "
+        f"{', '.join(f'#{int(r)}' for r in tr.q4_rank)}, and chance-play luck ranked "
+        f"{', '.join(f'#{int(r)}' for r in tr.luck_rank)}"
+        + (", so the record has moved far more than the team underneath it." if max(eff_ranks) - min(eff_ranks) <= 10
+           else ".")
+        + f" Denver's last five games average {last5:+.3f} net EPA per play, against {lv.net_epa:+.3f} for the "
+        f"{LIVE} season so far.")
+    tw26 = g26[g26.result == "W"]
+    o26 = g26.game_id.map(traj.set_index("game_id").opp_rank)
+    k26, base = int((tw26.q4_max_deficit > 0).sum()), R["cb"]["share_trailed_q4"]
+    s26 = k26 / max(len(tw26), 1)
+    comeback26 = (
+        f"In the {len(tw26)} close wins of {LIVE}, Denver trailed in the fourth quarter in {k26} "
+        f"(a typical close-game winner: {pct(base)}"
+        + ("; so far these wins have been late comebacks more often than usual" if s26 > base + 0.1 else
+           "; fewer late comebacks than usual" if s26 < base - 0.1 else "") + "), and "
+        f"{int((o26[g26.result == 'W'] <= 16).sum())} of them came against teams in the top half of the league by "
+        f"{LIVE} efficiency so far.")
     lx = R["live"]
     pf25 = R["prof"].set_index(["side", "metric"])
     off25, def25 = int(pf25.loc[("Offence", "epa"), "rank_2025"]), int(pf25.loc[("Defence", "epa"), "rank_2025"])
@@ -2069,10 +2210,15 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         + f". Over the whole season Denver's chance-play luck is {lx['luck']:+.2f} wins, #{lx['luck_rank']} of "
         f"{lx['luck_teams']}; in 2025 it was {luck['den_luck_2025']:+.2f} (#{luck['den_luck_rank_2025']}). Replaying "
         f"the close games with chance plays at normal rates gives about "
-        f"{luck26['simulation']['expected_wins']:.1f} wins out of {len(g26)}.",
+        f"{luck26['simulation']['expected_wins']:.1f} wins out of {len(g26)}. " + comeback26,
         f"Across 2024–{LIVE} (same coach and QB), Denver are {record(span['os_wins'], span['os_games'])} in one-score "
         f"games against {span['exp']:.1f} expected. The chance of {span['os_wins']:.0f} or more at their expected "
         f"rates is {pct(span['p_at_least'], 1)}.",
+        trajectory_para,
+        "*How to read the chart:* each dot is one game. A dot above zero means Denver out-played the opponent "
+        "per play. The solid line smooths the last five games so a trend is easier to see; the dashed line is the "
+        "season average. The orange and blue dots are the close games; they sit in the middle of the range rather "
+        "than at the top, because evenly played games are the ones that tend to end close.",
         ((f"**What the live check means:** the winning has continued, but the profile behind it hasn't. In 2025 "
           f"Denver were a top-{F['net_epa_rank']} team whose bounces went against them; in {LIVE} they are a "
           f"#{lv.net_epa_rank} team whose bounces rank #{lx['luck_rank']} in the league. That is the pattern the "
@@ -2086,7 +2232,8 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
           f"{int(lv.os_games)} games, the 2024 record points the other way, and history says to expect close-game "
           "records to drift back toward what efficiency predicts. Worth re-running at the end of the season.")),
         *prereg_paras(R["prereg"]),
-    ], table=se))
+    ], img=("11_denver_trajectory.png", "Dot chart of Denver's net EPA per play in every game from 2024 to 2026, "
+                                         "with a rolling five-game average"), table=se))
 
     S += retrospective_sections(F, den, games, bk, sg, hs, binom, R, N, s24, lv)
     S.sort(key=lambda s: -1 if s["id"] == "verdict" else N[s["id"]])
