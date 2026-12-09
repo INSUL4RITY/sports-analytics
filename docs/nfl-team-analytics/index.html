@@ -118,7 +118,15 @@ details.full[open] > summary { border-bottom: 1px solid var(--rule); margin-bott
 .tc-box svg { display: block; width: 100%; height: auto; touch-action: manipulation; }
 .tc-box .tip { position: absolute; pointer-events: none; background: var(--surface-2); border: 1px solid var(--rule-strong); border-radius: 6px; padding: 7px 9px; font-size: 0.8rem; line-height: 1.4; white-space: nowrap; display: none; z-index: 3; }
 .tc-box .tip span { color: var(--ink-2); }
-tr.qbline td { text-align: left !important; background: var(--info-bg); color: var(--ink); font-size: 0.8rem; white-space: normal; }
+.qbline { text-align: left; background: var(--info-bg); color: var(--ink); font-size: 0.8rem; line-height: 1.45; padding: 7px 10px; border-radius: 6px; margin: 8px 0 4px; }
+/* Long text in tables wraps at a set width: tables are max-content wide, so an unwrapped sentence would stretch the whole
+   table and push the numbers out of view behind the sticky first column. */
+table.mu { width: auto; }
+table.mu th { white-space: normal; }
+table.mu td:first-child { white-space: normal; min-width: 9em; }
+table.mu td .muted { white-space: normal; }
+td.note { white-space: normal; width: 24em; min-width: 14em; text-align: left; }
+@media (max-width: 700px) { th:first-child:not([colspan]), td:first-child:not([colspan]) { white-space: normal; width: 1px; min-width: 7.5em; } td:first-child:not([colspan]) .rec { white-space: normal; } }
 .legend { color: var(--muted); font-size: 0.8rem; }
 @media (max-width: 640px) { .chart-controls .grp { width: 100%; } .chart-controls select { flex: 1 1 0; min-width: 0; } }
 td.tm { font-weight: 700; }
@@ -813,7 +821,7 @@ function renderTable(spec, host, rows) {
         }
         if (!num(v) && c.f !== "str") cls = "na";
         const badge = c.b && r[c.b] && num(v) ? ` <span class="rel rel-${esc(String(r[c.b]).toLowerCase())}" title="Reliability: how much of this figure is likely to last at this sample">${esc(r[c.b])}</span>` : "";
-        h += `<td class="${cls}"${title ? ` title="${esc(title)}"` : ""}>${esc(fmt(v, c.f))}${rk}${badge}</td>`;
+        h += `<td class="${cls}${c.f === "str" && String(v ?? "").length > 40 ? " note" : ""}"${title ? ` title="${esc(title)}"` : ""}>${esc(fmt(v, c.f))}${rk}${badge}</td>`;   // long text wraps (td.note)
       }
       h += "</tr>";
     }
@@ -1418,7 +1426,7 @@ function drawAbs() {
   const t = absSel.value;
   const all = DATA.absences.filter(a => a.team === t);
   const grp = [["New this week (0-1 games missed)", all.filter(a => a.term !== "long-term")], ["Long-term (2+ games missed)", all.filter(a => a.term === "long-term")]];
-  const row = a => `<tr><td>${esc(a.player)}</td><td>${esc(a.position)}</td><td>${esc(a.unit)}</td><td>${a.games}</td><td>${fmt(a.share, "pct")}</td><td style="text-align:left">${esc(a.when || "")}${a.presence ? `<br><span class="muted">${esc(a.presence)}</span>` : ""}</td><td>${esc(a.status_class)}</td><td style="text-align:left">${esc(a.reason)}</td><td style="text-align:left">${esc(a.last_report_injury || "")}</td><td style="text-align:left">${esc(a.usage || "")}</td><td style="text-align:left">${nextUp(a)}</td><td style="text-align:left;white-space:normal;min-width:260px">${esc(a.next_up_quality || "")}</td></tr>`;
+  const row = a => `<tr><td>${esc(a.player)}</td><td>${esc(a.position)}</td><td>${esc(a.unit)}</td><td>${a.games}</td><td>${fmt(a.share, "pct")}</td><td style="text-align:left">${esc(a.when || "")}${a.presence ? `<br><span class="muted">${esc(a.presence)}</span>` : ""}</td><td>${esc(a.status_class)}</td><td class="note">${esc(a.reason)}</td><td style="text-align:left">${esc(a.last_report_injury || "")}</td><td style="text-align:left">${esc(a.usage || "")}</td><td class="note">${nextUp(a)}</td><td class="note">${esc(a.next_up_quality || "")}</td></tr>`;
   document.getElementById("abs-table").innerHTML = all.length ? `<div class="table-wrap"><table class="mt"><thead><tr><th>Player</th><th>Pos.</th><th>Unit</th><th>Games</th><th>Avg snap share</th><th>Out since</th><th>Status</th><th>Detail</th><th>Injury</th><th>Usage</th><th>Next man up (depth chart)</th><th>Replacement's 2026 sample</th></tr></thead><tbody>${grp.filter(g => g[1].length).map(([lab, rs]) =>
     `<tr class="grp"><td colspan="12">${esc(lab)}</td></tr>` + rs.map(row).join("")).join("")}</tbody></table></div>
     <p class="tnote">Replacement's sample: for receivers and backs his targets and carries with EPA; for pass rushers and linebackers his snaps and PFR pressures; for linemen and defensive backs the unit's EPA per dropback in games he started (50%+ of snaps) against games he did not. Those splits also mix in every other difference between the games.</p>` : `<p class="meta">No regulars currently out or listed.</p>`;
@@ -1559,7 +1567,7 @@ function renderGame(id) {
   if (g.gsum && g.gsum.length) h += `<div class="callout gsum"><b>Matchup sheet</b>${g.gsum.map(s => typeof s === "string" ? `<p>${esc(s)}</p>`
     : `<h4 class="rh">${esc(s.h)}</h4>${s.note ? `<p class="tnote">${esc(s.note)}</p>` : ""}<ul>${s.items.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")}</div>`;
   h += `<div class="table-wrap"><table><thead><tr><th>Team</th><th>Record</th><th>Overall rating</th><th>With 2025 prior</th><th>Offence (adj.)</th><th>Defence (adj.)</th><th>Special teams</th><th title="Opponent-adjusted net EPA/play over the team's last four games, and the change from its season figure">Net EPA last 4 (change)</th><th style="text-align:left">QB starts</th></tr></thead><tbody>${[A, H].map(t =>
-    `<tr><td class="tm">${t}${t === H ? "<small>home</small>" : ""}</td><td>${rec(S[t].record)}</td><td>${fmt(S[t].rating, "s1")}${rk(S[t].rating_rank)}</td><td>${ord(S[t].stab_rank)}</td><td>${ord(S[t].off_rank)}</td><td>${ord(S[t].def_rank)}</td><td>${ord(S[t].st_rank)}</td><td title="weeks ${esc(g.form[t].weeks)}">${fmt(g.form[t].net_l4, "epa")} <span class="rk">${fmt(g.form[t].net_change, "epa")}</span></td><td style="text-align:left">${esc(S[t].qb)}</td></tr>`).join("")}</tbody></table></div>`;
+    `<tr><td class="tm">${t}${t === H ? "<small>home</small>" : ""}</td><td>${rec(S[t].record)}</td><td>${fmt(S[t].rating, "s1")}${rk(S[t].rating_rank)}</td><td>${ord(S[t].stab_rank)}</td><td>${ord(S[t].off_rank)}</td><td>${ord(S[t].def_rank)}</td><td>${ord(S[t].st_rank)}</td><td title="weeks ${esc(g.form[t].weeks)}">${fmt(g.form[t].net_l4, "epa")} <span class="rk">${fmt(g.form[t].net_change, "epa")}</span></td><td class="note">${esc(S[t].qb)}</td></tr>`).join("")}</tbody></table></div>`;
   for (const t of [A, H]) for (const u of (g.unusual || {})[t] || []) h += unusualBlock(u);
   if (g.note) h += `<div class="callout">${g.note}</div>`;
   if (g.post) h += `<div class="callout"><b>After the game.</b> ${g.post}</div>`;
@@ -1577,12 +1585,11 @@ function renderGame(id) {
   h += `<div class="split"><div class="card"><h4>Expected values, from the numbers</h4><ul>${g.expect.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div>
     <div class="card warnc"><h4>Be careful with</h4><ul>${g.cautions.map(e => `<li>${esc(e)}</li>`).join("")}</ul></div></div>`;
   for (const sd of g.sides) {
-    h += `<h3>${esc(sd.off)} offence vs ${esc(sd.def)} defence${sd.home ? " (offence at home)" : ""}</h3><div class="table-wrap"><table class="mt"><thead><tr><th>Measure</th><th>${esc(sd.off)} offence (season, raw)</th><th>${esc(sd.def)} defence allows (season, raw)</th><th>Expected in this matchup (opp.-adjusted, shrunk)</th><th>League average</th><th>Leans</th><th>Confidence</th></tr></thead><tbody>`;
+    const q = sd.groups.some(gr => gr.name === "Passing") ? sd.starter : null;   // quarterback line, above the table (inside it, the long text stretched every column)
+    const qb = !q ? "" : q.news ? `<b>With ${esc(q.name)}</b> (${esc(q.news_status)}; source: ${esc(q.sources)})${q.no_sample ? `: ${q.dropbacks ? "only " + q.dropbacks + " 2026 dropbacks, too few for an" : "no 2026 regular-season dropbacks, so there is no"} own sample. The team rows below were built with the quarterbacks who played before him.` : `; ${q.starts} start${q.starts === 1 ? "" : "s"}, ${q.dropbacks} dropbacks${q.sample_team ? " with " + esc(q.sample_team) : ""}${q.low ? "; low confidence: under 4 starts" : ""}: adj. EPA/dropback ${fmt(q.adj_epa_db, "epa")}, success ${fmt(q.sr, "pct")}, sack rate ${fmt(q.sack_rate, "pct")}, interception-worthy rate ${fmt(q.int_worthy, "pct")}. ${esc(q.note || "")} The team rows below were built with the quarterbacks who played before him.`}` : `<b>With ${esc(q.name)}</b> (expected starter by this report's rule${q.latest ? ": the latest starter" : ": not the latest game's starter, so check the news"}; ${q.starts} start${q.starts === 1 ? "" : "s"}, ${q.dropbacks} dropbacks${q.low ? "; low confidence: under 4 starts" : ""}): adj. EPA/dropback ${fmt(q.adj_epa_db, "epa")}, success ${fmt(q.sr, "pct")}, sack rate ${fmt(q.sack_rate, "pct")}, interception-worthy rate ${fmt(q.int_worthy, "pct")}. ${esc(q.note || "")} The team rows below mix every quarterback who played.`;
+    h += `<h3>${esc(sd.off)} offence vs ${esc(sd.def)} defence${sd.home ? " (offence at home)" : ""}</h3>${qb ? `<p class="qbline">${qb}</p>` : ""}<div class="table-wrap"><table class="mt mu"><thead><tr><th>Measure</th><th>${esc(sd.off)} offence (season, raw)</th><th>${esc(sd.def)} defence allows (season, raw)</th><th>Expected in this matchup (opp.-adjusted, shrunk)</th><th>League average</th><th>Leans</th><th>Confidence</th></tr></thead><tbody>`;
     for (const grp of sd.groups) {
       h += `<tr class="grp"><td colspan="7">${esc(grp.name)}</td></tr>`;
-      const q = sd.starter;
-      if (grp.name === "Passing" && q && q.news) h += `<tr class="qbline"><td colspan="7"><b>With ${esc(q.name)}</b> (${esc(q.news_status)}; source: ${esc(q.sources)})${q.no_sample ? `: ${q.dropbacks ? "only " + q.dropbacks + " 2026 dropbacks, too few for an" : "no 2026 regular-season dropbacks, so there is no"} own sample. The team rows below were built with the quarterbacks who played before him.` : `; ${q.starts} start${q.starts === 1 ? "" : "s"}, ${q.dropbacks} dropbacks${q.sample_team ? " with " + esc(q.sample_team) : ""}${q.low ? "; low confidence: under 4 starts" : ""}: adj. EPA/dropback ${fmt(q.adj_epa_db, "epa")}, success ${fmt(q.sr, "pct")}, sack rate ${fmt(q.sack_rate, "pct")}, interception-worthy rate ${fmt(q.int_worthy, "pct")}. ${esc(q.note || "")} The team rows below were built with the quarterbacks who played before him.`}</td></tr>`;
-      else if (grp.name === "Passing" && q) h += `<tr class="qbline"><td colspan="7"><b>With ${esc(q.name)}</b> (expected starter by this report's rule${q.latest ? ": the latest starter" : ": not the latest game's starter, so check the news"}; ${q.starts} start${q.starts === 1 ? "" : "s"}, ${q.dropbacks} dropbacks${q.low ? "; low confidence: under 4 starts" : ""}): adj. EPA/dropback ${fmt(q.adj_epa_db, "epa")}, success ${fmt(q.sr, "pct")}, sack rate ${fmt(q.sack_rate, "pct")}, interception-worthy rate ${fmt(q.int_worthy, "pct")}. ${esc(q.note || "")} The team rows below mix every quarterback who played.</td></tr>`;
       for (const r of grp.rows) {
         const hasExp = r.exp !== undefined;
         h += `<tr><td>${esc(r.lab)}</td><td>${esc(fmt(r.o, r.f))}${rk(r.o_rank)}</td><td>${esc(fmt(r.d, r.f))}${rk(r.d_rank)}</td>
@@ -1594,12 +1601,12 @@ function renderGame(id) {
     if (sd.scheme) h += `<p class="tnote"><b>How they play (Next Gen Stats, description only).</b> ${esc(sd.off)} offence: ${esc(sd.scheme.off)}. ${esc(sd.def)} defence: ${esc(sd.scheme.def)}. Usage tendencies hold up within a season, but in the 2018-25 test they did not improve the matchup expectations, so they are context.</p>`;
     h += `<p class="tnote">Ranks are among 32 teams, 1 = best unit for that measure (for a defence, 1 = allows the least). Rows marked “Season figures only (no estimate)” show each team's season number and rank without a matchup model: per-game totals depend on pace and game script, and some measures (ESPN win rates, PFR counts) are not play-by-play, so they are context to weigh, not adjusted estimates. Hover a confidence cell to see the share of each team's own effect that was kept and its sample size.</p>`;
   }
-  h += `<h3>Special teams</h3><div class="table-wrap"><table class="mt"><thead><tr><th>Measure</th><th>${A}</th><th>${H}</th></tr></thead><tbody>${g.st.map(r =>
+  h += `<h3>Special teams</h3><div class="table-wrap"><table class="mt mu"><thead><tr><th>Measure</th><th>${A}</th><th>${H}</th></tr></thead><tbody>${g.st.map(r =>
     `<tr><td>${esc(r.lab)}</td><td>${esc(fmt(r.a, r.f))}${rk(r.a_rank)}</td><td>${esc(fmt(r.h, r.f))}${rk(r.h_rank)}</td></tr>`).join("")}</tbody></table></div>
     <p class="tnote">Kicking and return figures rest on a few dozen plays per team and change quickly. Field-goal points over expected compares makes with a distance-based make probability (2023-25).</p>`;
   const C = g.coach;
   const crow = (lab, f) => `<tr><td>${esc(lab)}</td><td>${f(C[A])}</td><td>${f(C[H])}</td></tr>`;
-  h += `<h3>Coaching and game management</h3><div class="table-wrap"><table class="mt"><thead><tr><th>Measure</th><th>${A}</th><th>${H}</th></tr></thead><tbody>
+  h += `<h3>Coaching and game management</h3><div class="table-wrap"><table class="mt mu"><thead><tr><th>Measure</th><th>${A}</th><th>${H}</th></tr></thead><tbody>
     ${crow("Head coach (game management)", c => esc(c.name))}
     ${crow("Calls the offence", c => esc(c.off_caller))}
     ${crow("Calls the defence", c => esc(c.def_caller))}
@@ -1685,7 +1692,7 @@ document.getElementById("pen-groups").innerHTML = `<details><summary>How nflvers
 // quarterback situations
 const QS = DATA.ctx.qb;
 document.getElementById("qb-sit").innerHTML = `<div class="table-wrap"><table class="mt"><thead><tr><th>Team</th><th>Quarterback</th><th>Starts (weeks)</th><th>Dropbacks</th><th>Adj. EPA/db</th><th>Team EPA/play in his starts</th><th>Status</th><th style="text-align:left">Notes</th></tr></thead><tbody>${DATA.order.filter(t => QS[t] && QS[t].qbs.length > 1).map(t =>
-  QS[t].qbs.map((q, i) => `<tr><td class="tm">${i === 0 ? t : ""}</td><td>${esc(q.name)}${q.latest_starter ? " <small>latest starter</small>" : ""}${q.news ? " <small>" + esc(q.news_status) + "</small>" : ""}</td><td>${q.starts}${q.start_weeks.length ? " (" + q.start_weeks.join(", ") + ")" : ""}${q.sample_team && q.news ? " with " + esc(q.sample_team) : ""}</td><td>${q.dropbacks}</td><td>${fmt(q.adj_epa_db, "epa")}</td><td>${fmt(q.team_epa_play_in_starts, "epa")}</td><td style="text-align:left">${esc(q.news_status ? q.news_status : q.roster_status === "RES" ? "reserve list" : (q.report_status ? q.report_status + " (wk " + q.report_week + ")" : (q.practice_status || "active")))}</td><td style="text-align:left">${i === 0 ? QS[t].flags.map(esc).join(" ") : ""}</td></tr>`).join("")).join("")}</tbody></table></div>`;
+  QS[t].qbs.map((q, i) => `<tr><td class="tm">${i === 0 ? t : ""}</td><td>${esc(q.name)}${q.latest_starter ? " <small>latest starter</small>" : ""}${q.news ? " <small>" + esc(q.news_status) + "</small>" : ""}</td><td>${q.starts}${q.start_weeks.length ? " (" + q.start_weeks.join(", ") + ")" : ""}${q.sample_team && q.news ? " with " + esc(q.sample_team) : ""}</td><td>${q.dropbacks}</td><td>${fmt(q.adj_epa_db, "epa")}</td><td>${fmt(q.team_epa_play_in_starts, "epa")}</td><td style="text-align:left">${esc(q.news_status ? q.news_status : q.roster_status === "RES" ? "reserve list" : (q.report_status ? q.report_status + " (wk " + q.report_week + ")" : (q.practice_status || "active")))}</td><td class="note">${i === 0 ? QS[t].flags.map(esc).join(" ") : ""}</td></tr>`).join("")).join("")}</tbody></table></div>`;
 
 // categories
 function catItems(list, cls) {
