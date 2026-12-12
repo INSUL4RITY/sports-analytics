@@ -10,3 +10,7 @@ Data analysis projects built from public sports data.
 | [nfl-team-analytics](https://github.com/INSUL4RITY/nfl-forecast/tree/team-analytics/scripts/team_analytics) | How does each NFL team really play, and what does that mean for this week's matchups? | A weekly report on all 32 teams: opponent-adjusted efficiency, matchup estimates shrunk by how reliable each stat is, and player availability matched across rosters, injury reports and snap counts. | [View](https://insul4rity.github.io/sports-analytics/nfl-team-analytics/) |
 
 Data: [nflverse](https://github.com/nflverse).
+
+## Licence
+
+© 2026 Craig Fernandes, all rights reserved. See [LICENSE](LICENSE). The repository is public so the work can be read and reviewed. The licence covers my code and write-ups only; the nflverse data keeps its own licence.
