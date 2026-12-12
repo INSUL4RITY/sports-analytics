@@ -1,9 +1,9 @@
 {
-  "cutoff": "2026 games played up to 07 Dec 2026 (Denver through week 13); data pulled 08 Dec 2026",
-  "updated": "updated 8 Dec 2026 (Denver through week 13)",
+  "cutoff": "2026 games played up to 10 Dec 2026 (Denver through week 13); data pulled 12 Dec 2026",
+  "updated": "updated 12 Dec 2026 (Denver through week 13)",
   "last_week": 13,
-  "last_game": "2026-12-07",
-  "data_pulled": "2026-12-08",
+  "last_game": "2026-12-10",
+  "data_pulled": "2026-12-12",
   "verdict": "A good team that won more close games than it can expect to repeat: about 11 wins of quality, plus about 3 from late-game results that history says don't carry over.",
   "checks": [
     {
@@ -32,8 +32,8 @@
     },
     {
       "Figure": "AFC Championship vs New England",
-      "Stated": "L 10-7",
-      "From the data": "L 10-7",
+      "Stated": "L 7-10",
+      "From the data": "L 7-10",
       "Match": "yes"
     },
     {
@@ -234,7 +234,9 @@
     "mae_pts": 1.1552070533790464,
     "p90_err_pts": 2.406177083816577,
     "n_train": 366374,
-    "n_test": 40778
+    "n_test": 40778,
+    "ot_untied_mae_pts": 29.229815908649325,
+    "n_ot_untied": 82
   },
   "chance_rates": {
     "p_keep_fumble_scrimmage": 0.49412665985699694,
@@ -262,6 +264,9 @@
       "Interception luck": -0.12336837439826952,
       "Opponent kick": -0.3638372501845102
     },
+    "den_luck_2025_excl_ot": -0.6361550934894487,
+    "den_luck_rank_2025_excl_ot": 24,
+    "n_ot_untied_den_2025": 9,
     "den_luck_close_games": -0.6654764490210912,
     "n_decided_by_luck": 0,
     "luck_year_to_year_r": 0.005305253370391745,
@@ -296,13 +301,16 @@
       "Interception luck": -0.12336837439826952,
       "Opponent kick": -0.3638372501845102
     },
-    "den_luck_close_games": 1.7126067185304503,
+    "den_luck_2025_excl_ot": -0.6361550934894487,
+    "den_luck_rank_2025_excl_ot": 24,
+    "n_ot_untied_den_2025": 9,
+    "den_luck_close_games": 1.7139854859425139,
     "n_decided_by_luck": 0,
     "luck_year_to_year_r": 0.005305253370391745,
     "luck_pairs": 96,
     "n_chance_plays_den_2025": 1309,
     "simulation": {
-      "expected_wins": 4.211,
+      "expected_wins": 4.20995,
       "n_games": 6,
       "p10": 3.0,
       "p90": 6.0,
@@ -310,11 +318,11 @@
       "dist": {
         "0": 0.00045,
         "1": 0.0083,
-        "2": 0.05685,
-        "3": 0.1816,
+        "2": 0.057,
+        "3": 0.1818,
         "4": 0.33355,
-        "5": 0.3055,
-        "6": 0.11375
+        "5": 0.30535,
+        "6": 0.11355
       }
     }
   },
@@ -401,7 +409,7 @@
       "pyth_wins": 6.934538922439355,
       "epa_wins": 6.607120056156551,
       "net_epa": 0.032816692587563284,
-      "net_epa_rank": 12,
+      "net_epa_rank": 13,
       "os_games": 6,
       "os_wins": 6.0,
       "os_record": "6-0",
@@ -409,7 +417,7 @@
       "exp_os_wins": 3.16453303917604,
       "q4_net": 0.15002959810314642,
       "q4_rank": 6,
-      "luck": 1.3561887576452942,
+      "luck": 1.3982666447337657,
       "luck_rank": 1
     }
   ],
@@ -614,14 +622,14 @@
     "week": 13,
     "off_rank": 14,
     "def_rank": 11,
-    "luck": 1.3561887576452942,
+    "luck": 1.3982666447337657,
     "luck_rank": 1,
     "luck_teams": 32,
     "close_by_type": {
       "4th-down outcomes": 0.4821272159989252,
       "interception-worthy throws": 0.6663299101259674,
       "fumble recoveries": 0.34664659295689704,
-      "opponents' kicks": 0.21750299944866086
+      "opponents' kicks": 0.21888176686072386
     }
   },
   "prereg": {
@@ -650,5 +658,9 @@
     "share_trailed_q4": 0.44598612487611494,
     "n_wins": 2018,
     "seasons": "2010\u20132024"
+  },
+  "scale": {
+    "games": 6693,
+    "plays": 761893
   }
 }

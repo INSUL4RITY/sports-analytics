@@ -37,6 +37,7 @@ OUT = ROOT / "outputs"
 FIG = ROOT / "figures"
 SITE = ROOT.parent / "docs" / "broncos-luck-or-skill"
 
+AUTHOR = "Craig Fernandes"
 TEAM = "DEN"
 SEASON = 2025                    # the season under the microscope
 LIVE = 2026                      # the follow-up season (in progress)
@@ -209,6 +210,26 @@ def den_wp(df: pd.DataFrame, team: str = TEAM, post: bool = False) -> pd.Series:
     return np.where(df.home_team == team, df[h], df[a])
 
 
+def ot_untied(df: pd.DataFrame) -> pd.Series:
+    """Overtime snaps where the score is no longer level (one team has already scored)."""
+    return (df.qtr >= 5) & (df.score_differential.fillna(1) != 0)
+
+
+def wp_reliable(df: pd.DataFrame):
+    """Which rows have a usable nflverse win probability, before and after the play.
+
+    nflverse's win-probability model predates the overtime rule that gives both teams the ball. Once a
+    team has scored in overtime its numbers stop making sense (it has shown a team at 8% while leading
+    by 7), so those rows are left out. The 'after' value of an overtime score that doesn't end the
+    game (the first-possession score) is unusable for the same reason.
+    """
+    ot = df.qtr >= 5
+    pre_ok = ~ot_untied(df)
+    game_over = df.home_wp_post.isin([0.0, 1.0])
+    post_ok = pre_ok & (~ot | (df.sp != 1) | game_over)
+    return pre_ok, post_ok
+
+
 def elapsed_seconds(df: pd.DataFrame) -> pd.Series:
     reg = (df.qtr.clip(upper=4) - 1) * 900 + (900 - df.quarter_seconds_remaining)
     ot = 3600 + (600 - df.quarter_seconds_remaining)
@@ -319,8 +340,9 @@ def close_games(tg: pd.DataFrame, pbp: pd.DataFrame, season: int, game_type="REG
     rows, timelines, buckets, fourth = [], [], [], []
     for g in games.sort_values("gameday").itertuples():
         p = pbp[pbp.game_id == g.game_id].sort_values("play_id")
-        wp = pd.Series(den_wp(p), index=p.index)
-        wp_post = pd.Series(den_wp(p, post=True), index=p.index)
+        pre_ok, post_ok = wp_reliable(p)
+        wp = pd.Series(den_wp(p), index=p.index).where(pre_ok)
+        wp_post = pd.Series(den_wp(p, post=True), index=p.index).where(post_ok)
         label = f"Wk {g.week} {'vs' if g.home else '@'} {g.opp}"
         b = bucket_epa(p)
         bsum = b.groupby("bucket").team_epa.sum().reindex(BUCKETS, fill_value=0.0)
@@ -332,13 +354,13 @@ def close_games(tg: pd.DataFrame, pbp: pd.DataFrame, season: int, game_type="REG
         fga = p[p.field_goal_attempt == 1]
         xpa = p[p.extra_point_attempt == 1]
         go = p[(p.down == 4) & p.play_type.isin(["pass", "run"])]
-        for r in go[go.posteam == TEAM].itertuples():
+        for r in go[(go.posteam == TEAM) & post_ok[go.index]].itertuples():
             fourth.append({"game": label, "qtr": r.qtr, "ydstogo": r.ydstogo,
                            "yardline_100": r.yardline_100,
                            "converted": int(r.fourth_down_converted == 1),
                            "den_wpa_pts": round(100 * r.wpa, 1)})
         # The single play that swung the game most towards Denver
-        dwpa = np.where(p.posteam == TEAM, p.wpa, -p.wpa)
+        dwpa = np.where(post_ok, np.where(p.posteam == TEAM, p.wpa, -p.wpa), np.nan)
         top = p.iloc[int(np.nanargmax(dwpa))]
         # Denver's score margin before each 4th-quarter/OT snap: did they ever trail late?
         q4 = p[(p.qtr >= 4) & p.posteam.notna() & p.score_differential.notna()]
@@ -489,8 +511,10 @@ def train_wp_model(pbp: pd.DataFrame):
                                           monotonic_cst=cst, random_state=0)
     model.fit(features_from_plays(train), train.wp)
     err = np.abs(model.predict(features_from_plays(test)) - test.wp)
+    ot = ot_untied(test)
     return model, {"mae_pts": float(100 * err.mean()), "p90_err_pts": float(100 * np.quantile(err, 0.9)),
-                   "n_train": len(train), "n_test": len(test)}
+                   "n_train": len(train), "n_test": len(test),
+                   "ot_untied_mae_pts": float(100 * err[ot].mean()), "n_ot_untied": int(ot.sum())}
 
 
 def next_scrimmage(pbp: pd.DataFrame, plays: pd.DataFrame) -> pd.DataFrame:
@@ -512,6 +536,7 @@ def chance_plays(pbp: pd.DataFrame, ftn: pd.DataFrame, fg: pd.DataFrame, wp_mode
     p = pbp[pbp.season.isin(seasons) & pbp.posteam.notna() & pbp.wp.notna()].copy()
     p["wp_post_off"] = np.where(p.posteam == p.home_team, p.home_wp_post, p.away_wp_post)
     p = p[p.wp_post_off.notna()]
+    p["ot_untied"] = ot_untied(p)
     p["secs_after"] = (p.game_seconds_remaining - 5).clip(lower=0)
     p["half_after"] = (p.half_seconds_remaining - 5).clip(lower=0)
 
@@ -642,7 +667,7 @@ def chance_plays(pbp: pd.DataFrame, ftn: pd.DataFrame, fg: pd.DataFrame, wp_mode
 
     c = pd.concat(out)
     c = c[c.p_good_off.notna() & c.wp_hyp.notna()]
-    c = c.join(p[["game_id", "season", "season_type", "week", "posteam", "defteam", "qtr", "desc"]])
+    c = c.join(p[["game_id", "season", "season_type", "week", "posteam", "defteam", "qtr", "desc", "ot_untied"]])
     c["good_off"] = c.good_off.astype(bool)
     # Luck (offense view) = actual WP - probability-weighted average of the two outcomes
     p_actual = np.where(c.good_off, c.p_good_off, 1 - c.p_good_off)
@@ -658,7 +683,7 @@ def chance_plays(pbp: pd.DataFrame, ftn: pd.DataFrame, fg: pd.DataFrame, wp_mode
 
 def team_luck(c: pd.DataFrame, team: str) -> pd.DataFrame:
     """Chance plays from one team's point of view: luck, P(good), swing, actual outcome."""
-    keep = ["type", "game_id", "season", "season_type", "week", "qtr", "desc"]
+    keep = ["type", "game_id", "season", "season_type", "week", "qtr", "desc", "ot_untied"]
     off = c[(c.posteam == team) & (c.who == "both")]
     dfn = c[(c.defteam == team)]
     a = off[keep].assign(luck=off.luck_off, q=off.p_good_off, swing=off.swing_off, good=off.good_off)
@@ -704,11 +729,17 @@ def luck_tables(c: pd.DataFrame, games: pd.DataFrame, tg: pd.DataFrame):
            "dist": {int(k): float(v) for k, v in pd.Series(wins).value_counts(normalize=True).sort_index().items()}}
     cur = by_season[by_season.season == SEASON].sort_values("luck", ascending=False).reset_index(drop=True)
     den_season = den[den.season_type == "REG"]
+    # Sensitivity: the same totals without overtime plays after a score, where win probability is unreliable
+    cur_x = (reg[(reg.season == SEASON) & ~reg.ot_untied].groupby("team").luck.sum()
+             .sort_values(ascending=False).reset_index())
     summary = {
         "den_luck_2025": float(cur.loc[cur.team == TEAM, "luck"].iloc[0]),
         "den_luck_rank_2025": int(cur.index[cur.team == TEAM][0]) + 1,
         "league_luck_sd_2025": float(cur.luck.std()),
         "den_luck_by_type_2025": den_season[den_season.season == SEASON].groupby("type").luck.sum().to_dict(),
+        "den_luck_2025_excl_ot": float(cur_x.loc[cur_x.team == TEAM, "luck"].iloc[0]),
+        "den_luck_rank_2025_excl_ot": int(cur_x.index[cur_x.team == TEAM][0]) + 1,
+        "n_ot_untied_den_2025": int(den_season[den_season.season == SEASON].ot_untied.sum()),
         "den_luck_close_games": float(g.luck_total.sum()),
         "n_decided_by_luck": int(g.decided_by_luck.sum()),
         "luck_year_to_year_r": r, "luck_pairs": len(pr),
@@ -1558,7 +1589,7 @@ def chart_card(verdict: str, tiles: list[tuple[str, str]]):
         fig.patches.append(Rectangle((x, 0.13), 0.28, 0.27, color="#f6f5f2", transform=fig.transFigure))
         fig.text(x + 0.02, 0.36, v, fontsize=15, color=NAVY, fontweight="bold", va="top")
         fig.text(x + 0.02, 0.235, textwrap.fill(lab, 24), fontsize=7.5, color=MUTED, va="top", linespacing=1.2)
-    fig.text(0.05, 0.045, "Data: nflverse · Python analysis", fontsize=7, color=MUTED)
+    fig.text(0.05, 0.045, f"Analysis by {AUTHOR} · Data: nflverse · Python", fontsize=7, color=MUTED)
     FIG.mkdir(exist_ok=True)
     fig.savefig(FIG / "7_verdict_card.png", dpi=200, facecolor=SURFACE)
     plt.close(fig)
@@ -1621,14 +1652,14 @@ def main():
 
     def playoff(opp):
         r = post[post.opp == opp].iloc[0]
-        return f"{'W' if r.win == 1 else 'L'} {int(max(r.pf, r.pa))}-{int(min(r.pf, r.pa))}"
+        return f"{'W' if r.win == 1 else 'L'} {int(r.pf)}-{int(r.pa)}"
 
     checks = pd.DataFrame([
         ("2025 regular-season record", "14-3", record(reg.win.sum(), len(reg))),
         ("2025 one-score record (8 points or fewer)", "11-2", record(reg[reg.one_score].win.sum(), int(reg.one_score.sum()))),
         ("2025 point differential", "+90", f"{int(reg.margin.sum()):+d}"),
         ("Divisional round vs Buffalo", "W 33-30", playoff("BUF")),
-        ("AFC Championship vs New England", "L 10-7", playoff("NE")),
+        ("AFC Championship vs New England", "L 7-10", playoff("NE")),
         (f"{LIVE} record through week {ASKED_WEEK}", "4-2", record(asked.win.sum(), len(asked))),
         (f"{LIVE} one-score record through week {ASKED_WEEK}", "4-0",
          record(asked[asked.one_score].win.sum(), int(asked.one_score.sum()))),
@@ -1871,6 +1902,7 @@ def main():
     F["live_detail"] = live_x
     F["prereg"] = prereg
     F["comeback_baseline"] = cb
+    F["scale"] = {"games": int(sched.home_score.notna().sum()), "plays": int(pbp.posteam.notna().sum())}
     R = {"live": live_x, "log": log, "traj": traj, "cb": cb, "prof": prof, "wr": wr, "mm": mm, "cgm": cgm, "near": near, "ms": ms, "rb": rb, "y2y": y2y,
          "po": po_tab, "po_bk": po_bk, "reg_q4": reg_q4, "scorecard": scorecard, "prereg": prereg,
          "po_qb": playoff_qb_notes(sched, po_tab, args.refresh)}
@@ -2109,6 +2141,12 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         "loss if the chance plays had gone at normal rates.",
         f"This kind of luck does not repeat. Across all teams, one season's chance-play luck predicts the next with "
         f"r = {luck['luck_year_to_year_r']:.2f} (2022–2025, n = {luck['luck_pairs']} pairs).",
+        f"**One caveat: overtime.** Win probability is unreliable in overtime once a team has scored (see the "
+        f"method notes), and {luck['n_ot_untied_den_2025']} of Denver's chance plays in {SEASON} fall there, all in "
+        f"the week 13 game at Washington. Leaving them out moves the season total from {luck['den_luck_2025']:+.2f} "
+        f"to **{luck['den_luck_2025_excl_ot']:+.2f} wins** ({ordinal(luck['den_luck_rank_2025_excl_ot'])} of 32). "
+        + ("Either way the bounces went against Denver, so the conclusion is the same."
+           if luck['den_luck_2025_excl_ot'] < 0 else "That changes the sign, so this result is fragile."),
         f"**Simulation.** Replaying the 13 close games {N_SIMS:,} times with every chance play redrawn at its "
         f"normal rate, and everything else kept the same, gives an average of **{sim['expected_wins']:.1f} close "
         f"wins** (middle 80% of replays: {sim['p10']:.0f} to {sim['p90']:.0f}). {k_os} or more happens in "
@@ -2145,14 +2183,15 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         f"({100 * sg.loc['fg_over_exp', 'den_2025']:+.1f} makes per 100 attempts vs expected).",
     ], img=("6_what_repeats.png", "Bar chart of year-to-year correlation for each stat"), table=stab))
 
-    se = seasons.assign(**{
-        "Season": seasons.season.astype(str) + np.where(seasons.season == LIVE, f" (thru wk {F['last_week']})", ""),
-        "Record": seasons.record, "One-score": seasons.os_record,
-        "Expected one-score wins": [f"{e:.1f} of {int(g)}" for e, g in zip(seasons.exp_os_wins, seasons.os_games)],
-        "Net EPA/play (rank)": [f"{v:+.3f} (#{r})" for v, r in zip(seasons.net_epa, seasons.net_epa_rank)],
-        "Q4/OT net EPA/play (rank)": [f"{v:+.3f} (#{int(r)})" for v, r in zip(seasons.q4_net, seasons.q4_rank)],
+    s_show = seasons[seasons.season >= 2024]   # the seasons with the same coach and quarterback
+    se = s_show.assign(**{
+        "Season": s_show.season.astype(str) + np.where(s_show.season == LIVE, f" (thru wk {F['last_week']})", ""),
+        "Record": s_show.record, "One-score": s_show.os_record,
+        "Expected one-score wins": [f"{e:.1f} of {int(g)}" for e, g in zip(s_show.exp_os_wins, s_show.os_games)],
+        "Net EPA/play (rank)": [f"{v:+.3f} (#{r})" for v, r in zip(s_show.net_epa, s_show.net_epa_rank)],
+        "Q4/OT net EPA/play (rank)": [f"{v:+.3f} (#{int(r)})" for v, r in zip(s_show.q4_net, s_show.q4_rank)],
         "Chance-play luck, wins (rank)": [f"{v:+.2f} (#{int(r)})" if pd.notna(v) else "–"
-                                          for v, r in zip(seasons.luck, seasons.luck_rank)],
+                                          for v, r in zip(s_show.luck, s_show.luck_rank)],
     })[["Season", "Record", "One-score", "Expected one-score wins", "Net EPA/play (rank)",
         "Q4/OT net EPA/play (rank)", "Chance-play luck, wins (rank)"]]
     s24 = seasons[seasons.season == 2024].iloc[0]
@@ -2161,7 +2200,7 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
     last5 = traj[traj.season == LIVE].den_net_epa.tail(5).mean()
     eff_ranks = [int(tr.loc[y, "net_epa_rank"]) for y in tr.index]
     trajectory_para = (
-        f"**Three seasons side by side (same coach and QB).** The close-game record went "
+        f"**Same coach and quarterback in all three seasons.** The close-game record went "
         f"{' → '.join(tr.os_record)}. Over the same seasons, overall efficiency ranked "
         f"{', '.join(f'#{r}' for r in eff_ranks)}, fourth-quarter efficiency ranked "
         f"{', '.join(f'#{int(r)}' for r in tr.q4_rank)}, and chance-play luck ranked "
@@ -2214,11 +2253,6 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         f"Across 2024–{LIVE} (same coach and QB), Denver are {record(span['os_wins'], span['os_games'])} in one-score "
         f"games against {span['exp']:.1f} expected. The chance of {span['os_wins']:.0f} or more at their expected "
         f"rates is {pct(span['p_at_least'], 1)}.",
-        trajectory_para,
-        "*How to read the chart:* each dot is one game. A dot above zero means Denver out-played the opponent "
-        "per play. The solid line smooths the last five games so a trend is easier to see; the dashed line is the "
-        "season average. The orange and blue dots are the close games; they sit in the middle of the range rather "
-        "than at the top, because evenly played games are the ones that tend to end close.",
         ((f"**What the live check means:** the winning has continued, but the profile behind it hasn't. In 2025 "
           f"Denver were a top-{F['net_epa_rank']} team whose bounces went against them; in {LIVE} they are a "
           f"#{lv.net_epa_rank} team whose bounces rank #{lx['luck_rank']} in the league. That is the pattern the "
@@ -2232,6 +2266,16 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
           f"{int(lv.os_games)} games, the 2024 record points the other way, and history says to expect close-game "
           "records to drift back toward what efficiency predicts. Worth re-running at the end of the season.")),
         *prereg_paras(R["prereg"]),
+    ]))
+    S.append(dict(id="trajectory", title=f"Three seasons side by side: 2024 to {LIVE}", paras=[
+        trajectory_para,
+        "*How to read the chart:* each dot is one game. A dot above zero means Denver out-played the opponent "
+        "per play. The solid line smooths the last five games so a trend is easier to see; the dashed line is the "
+        "season average. The orange and blue dots are the close games; they sit in the middle of the range rather "
+        "than at the top, because evenly played games are the ones that tend to end close.",
+        "In the table, *expected one-score wins* is what a team that efficient would normally win, *Q4/OT* is "
+        "fourth-quarter and overtime efficiency, and *chance-play luck* is the measure from section "
+        f"{N['luck']} (positive = bounces went Denver's way).",
     ], img=("11_denver_trajectory.png", "Dot chart of Denver's net EPA per play in every game from 2024 to 2026, "
                                          "with a rolling five-game average"), table=se))
 
@@ -2278,7 +2322,8 @@ def prereg_paras(t: dict) -> list[str]:
 
 
 SECTION_ORDER = ["checks", "season", "offdef", "expected", "ranges", "binomial", "games", "decided", "closemodels",
-                 "luck", "y2024", "history", "matched", "signals", "playoffs", "live", "robust", "scorecard"]
+                 "luck", "y2024", "history", "matched", "signals", "playoffs", "trajectory", "live", "robust",
+                 "scorecard"]
 
 
 def fmt_profile(metric: str, v: float) -> str:
@@ -2571,6 +2616,11 @@ expected wins by {pc['den_best'] - pyth_wins:+.1f}.
   nflverse's WP from the game state ({WP_TRAIN.start}–{WP_TRAIN.stop - 1} plays, gradient boosting). Tested on
   every 2025 play (n = {wp_stats['n_test']:,}), it differs from nflverse's own WP by {wp_stats['mae_pts']:.1f}
   percentage points on average (90% of plays within {wp_stats['p90_err_pts']:.1f}).
+- **Overtime after a score is the exception.** nflverse's WP model predates the rule that gives both teams the
+  ball in overtime, and once a team has scored there its numbers stop making sense (it showed Denver at 8% while
+  leading Washington by 7). On those {wp_stats['n_ot_untied']} plays in 2025 the stand-in model and nflverse
+  disagree by {wp_stats['ot_untied_mae_pts']:.0f} points on average. So "lowest win chance", the win-probability
+  charts and the biggest-swing plays leave those moments out, and the luck total is reported with and without them.
 - The alternative outcome is placed simply: a lost fumble gives the other team the ball at the same spot;
   an interception happens at the target spot with no return; a missed kick gives the ball back at the spot of
   the kick; a made kick or a failed/converted 4th down is followed by a standard kickoff or change of
@@ -2604,7 +2654,8 @@ def bold_md_to_html(t: str) -> str:
 
 
 def write_readme(S, F, method: str):
-    body = [f"*Generated by `analysis.py` from nflverse data, {F['updated']}. Web page: {PAGE_URL}*\n"]
+    body = [f"*Analysis by {AUTHOR}. Generated by `analysis.py` from nflverse data, {F['updated']}. "
+            f"Web page: {PAGE_URL}*\n"]
     for s in S:
         body.append(f"### {s['title']}\n")
         body += [p + "\n" for p in s["paras"]]
@@ -2634,7 +2685,16 @@ h1{font-size:clamp(30px,7vw,42px);line-height:1.1;color:var(--navy);margin:6px 0
 h2{font-size:22px;line-height:1.25;color:var(--navy);margin:44px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
 p{margin:0 0 14px}
 .lede{font-size:19px;color:var(--ink)}
-.byline{color:var(--muted);font-size:14px;margin-bottom:22px}
+.byline{color:var(--muted);font-size:14px;margin-bottom:18px}
+.byline strong{color:var(--ink)}
+.brief{border:1px solid var(--line);border-top:4px solid var(--navy);border-radius:0 0 10px 10px;padding:14px 16px;
+margin:0 0 22px}
+.brief-h{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);margin:0 0 10px}
+.brief dl{margin:0;display:grid;grid-template-columns:1fr;gap:2px 16px;font-size:15.5px;line-height:1.5}
+.brief dt{font-weight:700;color:var(--navy);margin-top:8px}
+.brief dt:first-child{margin-top:0}
+.brief dd{margin:0}
+@media(min-width:640px){.brief dl{grid-template-columns:150px 1fr;gap:10px 16px}.brief dt{margin-top:0}}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:22px 0}
 @media(min-width:640px){.tiles{grid-template-columns:repeat(4,1fr)}}
 .tile{background:var(--soft);border-radius:10px;padding:12px 14px}
@@ -2740,6 +2800,28 @@ def live_callout(F: dict) -> str:
             + f" A test of the finding for the rest of the season was written down on {F['prereg']['written']}.")
 
 
+def recruiter_brief(F: dict) -> str:
+    """Short summary for a recruiter or hiring manager: what the work rests on and how it was checked."""
+    sc = F["scale"]
+    rows = [
+        ("Based on", f"Public nflverse data only: {sc['games']:,} NFL games ({HIST_FIRST}–{LIVE}) and "
+                     f"{sc['plays']:,} plays ({PBP_FIRST}–{LIVE})."),
+        ("Methods", "Expected-win models (Pythagorean and regression), binomial tests, logistic regression tested "
+                    f"one season at a time, Monte Carlo simulation ({N_SIMS:,} runs), a gradient-boosted "
+                    "win-probability model, nearest-neighbour matching and robustness checks."),
+        ("How it was checked", f"Models are fitted on {FIT.start}–{FIT.stop - 1} only, so {SEASON} is out of sample. "
+                               f"A test of the finding on {LIVE} was written down before the games it judges. A "
+                               "second script recomputes the headline figures independently, and one command "
+                               "rebuilds every number, chart and this page."),
+        ("Built with", "Python (pandas, NumPy, scikit-learn, matplotlib). Code written with Claude Code, an AI "
+                       "coding assistant; I set the questions, the validation design and the tests, and checked "
+                       "every result."),
+    ]
+    return ('<aside class="brief" aria-label="Project summary for recruiters">'
+            '<p class="brief-h">For recruiters: the project in brief</p><dl>'
+            + "".join(f"<dt>{_h.escape(k)}</dt><dd>{_h.escape(v)}</dd>" for k, v in rows) + "</dl></aside>")
+
+
 def chart_html(name: str, alt: str, lazy: bool = True) -> str:
     """A chart that opens full size in an overlay (plain link without JS); phone version on narrow screens."""
     phone = name.replace(".png", "_phone.png")
@@ -2828,6 +2910,8 @@ def write_page(S, F, den, binom, method: str):
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title}</title>
 <meta name="description" content="{desc}">
+<meta name="author" content="{AUTHOR}">
+<meta property="article:author" content="{AUTHOR}">
 <link rel="canonical" href="{PAGE_URL}">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Sports analytics portfolio">
@@ -2851,8 +2935,9 @@ def write_page(S, F, den, binom, method: str):
 <p class="lede">The 2025 Denver Broncos went {record(den.wins, int(den.games))} and won {k_os} of {n_os} games decided by
 8 points or fewer. How much of that was repeatable team quality, how much was close-game execution, and what does it
 say about their true level heading into {LIVE}?</p>
-<p class="byline">Data: nflverse · {F['updated']} ·
+<p class="byline">By <strong>{AUTHOR}</strong> · Data: nflverse · {F['updated']} ·
 <a href="{REPO_URL}/tree/main/broncos-luck-or-skill">Code and data on GitHub</a></p>
+{recruiter_brief(F)}
 <div class="tiles">{''.join(f'<div class="tile"><div class="v">{v}</div><div class="l">{l}</div></div>' for v, l in tiles)}</div>
 <p class="note live">{bold_md_to_html(live_callout(F))} <a href="#live">See section {SECTION_ORDER.index('live')}.</a></p>
 <div class="verdict">{bold_md_to_html(verdict['paras'][0])}</div>
@@ -2863,8 +2948,8 @@ say about their true level heading into {LIVE}?</p>
 <li><a href="#method">Method, assumptions and limits</a></li></ul></nav>
 {''.join(parts)}
 <section id="method">{md_block_to_html(method)}</section>
-<footer>Data: <a href="https://github.com/nflverse">nflverse</a> (schedules, play-by-play, FTN charting) via the
-nflreadpy Python package. Analysis, charts and page are reproduced by <code>analysis.py</code>.
+<footer>Analysis by {AUTHOR}. Data: <a href="https://github.com/nflverse">nflverse</a> (schedules, play-by-play,
+FTN charting) via the nflreadpy Python package. Analysis, charts and page are reproduced by <code>analysis.py</code>.
 <a href="{REPO_URL}/tree/main/broncos-luck-or-skill">Source on GitHub</a>.</footer>
 </main>
 {LIGHTBOX}

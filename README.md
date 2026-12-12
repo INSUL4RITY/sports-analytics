@@ -1,5 +1,7 @@
 # Sports analytics portfolio
 
+*By Craig Fernandes*
+
 Data analysis projects built from public sports data.
 
 | Project | Question | Answer in one line | Web page |

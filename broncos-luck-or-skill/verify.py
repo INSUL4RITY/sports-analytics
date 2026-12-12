@@ -1,0 +1,149 @@
+"""Independent check of the headline numbers.
+
+Recomputes the main figures straight from the cached nflverse files, without importing or
+reusing anything from analysis.py, and compares them with outputs/findings.json. If the two
+ever disagree, one of them has a bug.
+
+    python analysis.py     # first, so data/raw/ and outputs/ exist
+    python verify.py       # exits with an error if any figure doesn't match
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from math import comb
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parent
+RAW, OUT = ROOT / "data" / "raw", ROOT / "outputs"
+MOVED = {"OAK": "LV", "SD": "LAC", "STL": "LA"}   # relocated teams keep one code
+rows = []
+
+
+def check(name: str, got, want, tol: float = 0.0):
+    ok = abs(float(got) - float(want)) <= tol
+    rows.append((name, got, want, "ok" if ok else "MISMATCH"))
+
+
+def tail(k: int, n: int, p: float) -> float:
+    return sum(comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(k, n + 1))
+
+
+F = json.loads((OUT / "findings.json").read_text())
+den_f = F["denver_2025"]
+
+# ---- Scores: one row per team per regular-season game
+s = pd.read_parquet(RAW / "schedules.parquet")
+s = s[s.home_score.notna()].copy()
+for c in ("home_team", "away_team"):
+    s[c] = s[c].replace(MOVED)
+reg = s[s.game_type == "REG"]
+home = reg.rename(columns={"home_team": "team", "home_score": "pf", "away_score": "pa"})
+away = reg.rename(columns={"away_team": "team", "away_score": "pf", "home_score": "pa"})
+g = pd.concat([home, away])[["game_id", "season", "week", "team", "pf", "pa"]]
+g["w"] = (g.pf > g.pa) + 0.5 * (g.pf == g.pa)
+g["close"] = (g.pf - g.pa).abs() <= 8
+
+d25 = g[(g.team == "DEN") & (g.season == 2025)]
+pf, pa = d25.pf.sum(), d25.pa.sum()
+check("2025 wins", d25.w.sum(), den_f["wins"])
+check("2025 one-score wins", d25[d25.close].w.sum(), den_f["os_wins"])
+check("2025 one-score games", d25.close.sum(), den_f["os_games"])
+check("2025 point differential", pf - pa, den_f["pf"] - den_f["pa"])
+check("Pythagorean wins", 17 * pf ** 2.37 / (pf ** 2.37 + pa ** 2.37), den_f["pyth_wins"], 0.005)
+
+# ---- Do close-game records repeat?
+ts = g.groupby(["team", "season"]).agg(G=("w", "size"), W=("w", "sum")).reset_index()
+cl = g[g.close].groupby(["team", "season"]).agg(cg=("w", "size"), cw=("w", "sum")).reset_index()
+ts = ts.merge(cl, how="left").fillna(0)
+ts["cp"] = ts.cw / ts.cg.replace(0, np.nan)
+pr = ts.merge(ts.assign(season=ts.season - 1), on=["team", "season"], suffixes=("", "_n"))
+pr = pr[pr.season.between(2002, 2024)].dropna(subset=["cp", "cp_n"])
+big = pr[pr.cw >= 9]
+check("pairs of consecutive seasons", len(pr), F["history"]["n_pairs_os"])
+check("year-to-year r, one-score win %", np.corrcoef(pr.cp, pr.cp_n)[0, 1], F["history"]["r_os"], 0.0005)
+check("teams with 9+ one-score wins", len(big), F["history"]["n_big"])
+check("their next-year one-score win %", big.cw_n.sum() / big.cg_n.sum(), F["history"]["big_os_pct_next"], 0.0005)
+check("P(11+ of 13), coin flip", tail(11, 13, 0.5), F["binomial"]["coin"], 1e-6)
+
+# ---- Efficiency: net EPA per play from play-by-play, then expected wins
+pb = pd.concat([pd.read_parquet(RAW / f"pbp_{y}.parquet") for y in range(2010, 2027)], ignore_index=True)
+for c in ("home_team", "away_team", "posteam", "defteam"):
+    pb[c] = pb[c].replace(MOVED)
+r = pb[(pb.season_type == "REG") & ((pb["pass"] == 1) | (pb["rush"] == 1)) & pb.epa.notna()]
+off = r.groupby(["season", "posteam"]).epa.mean()
+dfn = r.groupby(["season", "defteam"]).epa.mean().rename_axis(["season", "posteam"])
+net = (off - dfn).rename("net").reset_index().rename(columns={"posteam": "team"})
+m = ts.merge(net, on=["team", "season"])
+fit = m[m.season.between(2010, 2024)]
+slope, icpt = np.polyfit(fit.net, fit.W / fit.G, 1)
+den = m[(m.team == "DEN") & (m.season == 2025)].iloc[0]
+check("Denver net EPA per play", den.net, den_f["net_epa"], 1e-6)
+check("Denver efficiency rank", (m[m.season == 2025].net > den.net).sum() + 1, F["net_epa_rank"])
+check("expected wins from efficiency", 17 * (icpt + slope * den.net), den_f["epa_wins"], 0.005)
+check("R-squared of that model", np.corrcoef(fit.net, fit.W / fit.G)[0, 1] ** 2, F["models"]["epa_win_model"]["r2"], 0.0005)
+fo = fit[fit.cg > 0]
+s2, i2 = np.polyfit(fo.net, fo.cp, 1, w=np.sqrt(fo.cg))
+p_close = i2 + s2 * den.net
+check("expected one-score win rate", p_close, F["binomial"]["p_hat"], 0.0005)
+check("P(11+ of 13) at that rate", tail(11, 13, p_close), F["binomial"]["expected"], 0.0005)
+
+# ---- Rolling forecasts: each season predicted from earlier seasons only
+gaps = []
+for y in range(2015, 2026):
+    tr, te = m[m.season.between(2010, y - 1)], m[m.season == y]
+    b, a = np.polyfit(tr.net, tr.W / tr.G, 1)
+    gap = te.W - (a + b * te.net) * te.G
+    if y < 2025:
+        gaps.append(gap)
+    else:
+        den_gap = float(gap[te.team == "DEN"].iloc[0])
+gaps = pd.concat(gaps)
+check("share of teams beating forecast by as much", (gaps >= den_gap).mean(), F["robustness"]["rolling"]["share_gap_ge"], 0.0005)
+
+# ---- Comebacks, from the running score columns (analysis.py uses the score-difference column)
+late = pb[(pb.qtr >= 4) & pb.posteam.notna() & pb.posteam_score.notna()]
+
+
+def most_behind(game_id: str) -> int:
+    p = late[late.game_id == game_id]
+    den_pts = np.where(p.posteam == "DEN", p.posteam_score, p.defteam_score)
+    opp_pts = np.where(p.posteam == "DEN", p.defteam_score, p.posteam_score)
+    return int(max(0, (opp_pts - den_pts).max()))
+
+
+wins25 = d25[d25.close & (d25.w == 1)]
+mine = {gid: most_behind(gid) for gid in wins25.game_id}
+theirs = pd.read_csv(OUT / "close_games_2025.csv").set_index("game_id").q4_max_deficit
+check("close wins where Denver trailed in Q4/OT", sum(v > 0 for v in mine.values()),
+      int((theirs.loc[list(mine)] > 0).sum()))
+check("largest Q4 deficit overcome", max(mine.values()), int(theirs.loc[list(mine)].max()))
+
+lg = late[(late.season_type == "REG") & late.season.between(2010, 2024)]
+h_pts = np.where(lg.posteam == lg.home_team, lg.posteam_score, lg.defteam_score)
+a_pts = np.where(lg.posteam == lg.home_team, lg.defteam_score, lg.posteam_score)
+span = pd.DataFrame({"game_id": lg.game_id.values, "hd": h_pts - a_pts}).groupby("game_id").hd.agg(["min", "max"])
+cg = reg[reg.season.between(2010, 2024) & ((reg.home_score - reg.away_score).abs() <= 8)
+         & (reg.home_score != reg.away_score)].merge(span, left_on="game_id", right_index=True)
+trailed = np.where(cg.home_score > cg.away_score, cg["min"] < 0, cg["max"] > 0)
+check("league: one-score wins counted", len(cg), F["comeback_baseline"]["n_wins"])
+check("league: winner trailed in Q4/OT", trailed.mean(), F["comeback_baseline"]["share_trailed_q4"], 0.0005)
+
+# ---- 2026 so far
+d26 = g[(g.team == "DEN") & (g.season == 2026)]
+live = next(x for x in F["denver_by_season"] if x["season"] == 2026)
+check("2026 wins so far", d26.w.sum(), live["wins"])
+check("2026 one-score wins so far", d26[d26.close].w.sum(), live["os_wins"])
+check("2026 one-score games so far", d26.close.sum(), live["os_games"])
+
+out = pd.DataFrame(rows, columns=["Figure", "Recomputed here", "analysis.py", "Result"])
+out["Recomputed here"] = out["Recomputed here"].map(lambda v: f"{float(v):.4g}")
+out["analysis.py"] = out["analysis.py"].map(lambda v: f"{float(v):.4g}")
+print(out.to_string(index=False))
+bad = int((out.Result != "ok").sum())
+print(f"\n{len(out) - bad} of {len(out)} figures match." + ("" if not bad else f" {bad} DO NOT MATCH."))
+sys.exit(1 if bad else 0)
