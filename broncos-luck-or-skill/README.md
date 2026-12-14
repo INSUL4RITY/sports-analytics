@@ -38,7 +38,8 @@ This project answers that with public NFL data only ([nflverse](https://github.c
 5. **Comparisons:** Denver 2024 vs 2025, every team since 2002 with 9+ close wins, and the 10 teams whose whole
    profile most resembles Denver 2025.
 6. **Playoffs and 2026:** the two playoff games, and a 2026 check of the main finding on new data, including a
-   test written down on 16 Nov 2026 (before the games it judges) of what result would count against it.
+   test written down on 16 Nov 2026 (before the games it judges) of what result would count against it. A separate
+   deserve-to-win meter gives a second opinion on each close game.
 7. **Robustness:** other close-game definitions, other historical periods, rolling out-of-sample forecasts and
    other model specifications, ending with a confidence scorecard.
 
@@ -397,7 +398,31 @@ Across 2024–2026 (same coach and QB), Denver are 19-8 in one-score games again
 
 **Where the test stands now:** 1-0 in close games since week 11: too few to judge yet (4 regular-season games left).
 
-### 17. Do the findings survive different choices?
+### 17. A second opinion on 2026: the deserve-to-win meter
+
+Everything above rests on efficiency and win probability. This section checks the same question from a completely separate direction, using the **deserve-to-win meter** from the public nfl_simulator project (github.com/dgrifka/nfl_simulator). For a finished game it takes each team's success rate and yards per play, with takeaways folded in, turns them into likely points using weights fitted on 2016–2023, and reports how often play like that wins. 50% means an even game on the field; 80% means that team clearly played better.
+
+**2026 so far:** Denver have been the better side (above 50%) in **3 of their 7 close games**, and have gone 7-0 in them. Play like that is normally worth about **3.3 wins** from those games. Over all 13 games it is 10-3 actual against 6.1 deserved. **2025:** the better side in 11 of 13 close games (9.1 deserved wins against 11 actual), and 12.8 deserved wins against 14 over the season.
+
+So by a method that shares no model with the rest of this page, the 2025 close wins were mostly earned on the field, while the 2026 ones have run well ahead of how Denver played. That matches what efficiency and chance plays show above.
+
+**Latest close game:** Wk 14 @ NYJ (W 24-22). Deserve-to-win 82%, chance-play luck -26 points of win probability, so Denver played well enough to win and the bounces went against them.
+
+The meter is kinder to Denver's 2025 than the efficiency models (12.8 deserved wins against about 11 expected) because the two measure different things: the meter leans on success rate, where Denver's defence ranked #1, while the efficiency models use EPA, where it ranked #8.
+
+*Caveat:* this is a rebuild from that project's published formula and weights (version 2.1.3), not its own output. On its published example (Cleveland in week 1 of 2025: 74.9%) the rebuild gives 76.9%, so read these figures to within a couple of points. In the table, *deserved margin* is the gap in likely points and *chance-play luck* is this page's own measure from section 9.
+
+| Game | Result | Deserve-to-win | Deserved margin | Chance-play luck (WP pts) |
+|---|---|---|---|---|
+| Wk 2 vs JAX | W 20-13 | 88% | +10.9 | +11 |
+| Wk 3 vs LA | W 30-26 | 23% | -6.4 | +35 |
+| Wk 5 @ LAC | W 23-17 | 63% | +2.7 | +20 |
+| Wk 6 vs SEA | W 17-14 | 16% | -7.5 | +27 |
+| Wk 8 vs KC | W 28-24 | 31% | -5.0 | +48 |
+| Wk 9 @ CAR | W 26-21 | 25% | -5.3 | +29 |
+| Wk 14 @ NYJ | W 24-22 | 82% | +7.7 | -26 |
+
+### 18. Do the findings survive different choices?
 
 **Different definitions of a close game** (table). With any cut-off from 7 to 10 points, close-game records barely repeat and Denver's record stays unusual. With the tightest cut-off, 3 points or fewer, Denver went 6-2, which is **not** unusual (23% chance). So the over-performance sits in games decided by 4–8 points, which in practice means a late score or stop, and the conclusion depends partly on where the line is drawn.
 
@@ -414,7 +439,7 @@ Across 2024–2026 (same coach and QB), Denver are 19-8 in one-score games again
 | 8 points or fewer | 11-2 | 58% | 4.2% | 0.08 |
 | 10 points or fewer | 11-2 | 58% | 4.5% | 0.11 |
 
-### 18. Final verdict: what the evidence establishes
+### 19. Final verdict: what the evidence establishes
 
 The evidence on each side, then what the data shows clearly and what it can't settle:
 
@@ -467,6 +492,14 @@ expected wins by +0.4.
   have gone the same way. In reality teams change their play-calling after a big swing. The game simulation
   shares this assumption.
 
+**Deserve-to-win cross-check.** Method and weights are from nfl_simulator v2.1.3 by dgrifka
+(MIT licence, https://github.com/dgrifka/nfl_simulator); the code here is a rebuild from its published formula. Plays counted: regular-season
+passes and runs with an EPA value, no two-point tries. Per team: success rate = (own successes + takeaways the
+offence lost EPA on) ÷ (own plays + takeaways); yards per play = (own yards + takeaway return yards) ÷ own plays.
+Likely points = -16.83 + 35.13 × success rate + 4.18 × yards per play. The share
+is the average over 40,000 draws (weights, success rate and yards per play each drawn from their own
+uncertainty) of Φ(margin ÷ 5.4528). It uses no win probability and no charting data.
+
 **Limits.**
 - Small samples everywhere: 13 close games in 2025, 2026 still in progress. The history group is only teams with
   9+ close wins.
@@ -507,3 +540,6 @@ The 2026 season is still in progress, so re-running later updates the live check
 
 Data: [nflverse](https://github.com/nflverse) (schedules, play-by-play with EPA and win probability, FTN
 charting), loaded with [nflreadpy](https://github.com/nflverse/nflreadpy).
+
+Deserve-to-win cross-check: method and weights from [nfl_simulator](https://github.com/dgrifka/nfl_simulator) by dgrifka (MIT licence), rebuilt here from its
+published formula.

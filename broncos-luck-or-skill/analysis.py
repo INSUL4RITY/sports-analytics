@@ -20,12 +20,14 @@ import argparse
 import json
 import shutil
 import time
+import zlib
 from math import comb
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import nflreadpy as nfl
+from scipy.special import ndtr
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 # ---------------------------------------------------------------------------
@@ -807,6 +809,98 @@ def trajectory_games(tg: pd.DataFrame, pbp: pd.DataFrame, epa: pd.DataFrame, yea
         lg["rolling5"] = lg.den_net_epa.rolling(5, min_periods=3).mean()   # resets each season
         logs.append(lg)
     return pd.concat(logs, ignore_index=True)
+
+
+# ---------------------------------------------------------------------------
+# 6b. A second opinion: the deserve-to-win meter
+# ---------------------------------------------------------------------------
+# Method and weights come from the public nfl_simulator project (github.com/dgrifka/nfl_simulator,
+# v2.1.3, MIT licence); the code below is a rebuild from its published formula, not that project's
+# code. Each team's success rate and yards per play (takeaways folded in) are turned into likely
+# points by weights fitted on 2016-2023, and the meter is the share of draws in which the home
+# side's play comes out ahead. It reads play-by-play only, so it is independent of win probability
+# and of everything else on this page.
+METER = {
+    "name": "nfl_simulator", "version": "2.1.3", "url": "https://github.com/dgrifka/nfl_simulator",
+    "mean": [-16.82928858521862, 35.126158542744385, 4.17779695298846],   # intercept, success rate, yards/play
+    "cov": [[0.44744359140931866, -0.8344795964530172, -0.011417952905383031],
+            [-0.8344795964530172, 3.5714984127365432, -0.13067200144483776],
+            [-0.011417952905383031, -0.13067200144483776, 0.012086565677481221]],
+    "sigma": 5.4528, "draws": 40_000,
+    "example": {"game_id": "2025_01_CIN_CLE", "home": "Cleveland", "published": 0.749},   # from its README
+}
+METER_COLS = ["game_id", "season_type", "posteam", "defteam", "home_team", "away_team", "play_type", "epa",
+              "success", "yards_gained", "interception", "fumble_lost", "two_point_attempt", "return_yards",
+              "fumble_recovery_1_team", "fumble_recovery_1_yards", "fumble_recovery_2_team",
+              "fumble_recovery_2_yards"]
+
+
+def load_meter_plays(season: int, refresh: bool) -> pd.DataFrame:
+    """The plays the meter reads: regular-season passes and runs with EPA, no two-point tries."""
+    df = cached(f"meter_{season}", lambda: nfl.load_pbp(season).to_pandas()[METER_COLS], refresh,
+                12 if season == LIVE else None)
+    df = df[df.play_type.isin(["pass", "run"]) & df.epa.notna() & df.posteam.notna() & df.defteam.notna()
+            & (df.two_point_attempt == 0) & (df.season_type == "REG")].copy()
+    for col in ["posteam", "defteam", "home_team", "away_team", "fumble_recovery_1_team", "fumble_recovery_2_team"]:
+        df[col] = df[col].replace(FRANCHISE)
+    return df
+
+
+def meter_side(g: pd.DataFrame, team: str) -> dict:
+    """One team's inputs in one game. A takeaway counts as one more play in the success rate for the
+    team that took the ball (a success when the offence lost expected points on it); its return
+    yards are added to yards per play, which is still divided by the team's own plays only."""
+    own = g[g.posteam == team]
+    took = g[(g.defteam == team) & ((g.interception.fillna(0) == 1) | (g.fumble_lost.fillna(0) == 1))]
+    fum = np.where(took.fumble_recovery_1_team == team, took.fumble_recovery_1_yards.fillna(0),
+                   np.where(took.fumble_recovery_2_team == team, took.fumble_recovery_2_yards.fillna(0), 0.0))
+    returns = float(np.where(took.interception.fillna(0) == 1, took.return_yards.fillna(0), fum).sum())
+    n, k = len(own), int(own.success.fillna(0).sum())
+    t, ts = len(took), int((took.epa < 0).sum())
+    return {"plays": n, "k": k + ts, "n": n + t, "rate": (k + ts) / (n + t),
+            "ypp": (float(own.yards_gained.sum()) + returns) / n, "y_sd": float(own.yards_gained.std())}
+
+
+def deserve_to_win(plays: pd.DataFrame, game_id: str) -> dict:
+    """Home team's deserve-to-win share and both teams' likely points for one finished game."""
+    g = plays[plays.game_id == game_id]
+    home, away = g.home_team.iloc[0], g.away_team.iloc[0]
+    mean = np.array(METER["mean"])
+    rng = np.random.default_rng(zlib.crc32(game_id.encode()))   # each game has its own generator
+    w = rng.multivariate_normal(mean, np.array(METER["cov"]), METER["draws"])
+    side, draw = {}, {}
+    for team in (home, away):
+        sd = side[team] = meter_side(g, team)
+        rate = rng.beta(sd["k"] + 1, sd["n"] - sd["k"] + 1, METER["draws"])
+        ypp = rng.normal(sd["ypp"], sd["y_sd"] / np.sqrt(sd["plays"]), METER["draws"])
+        draw[team] = w[:, 1] * rate + w[:, 2] * ypp
+        sd["likely_pts"] = float(mean[0] + mean[1] * sd["rate"] + mean[2] * sd["ypp"])
+    return {"home": home, "away": away, "p_home": float(ndtr((draw[home] - draw[away]) / METER["sigma"]).mean()),
+            "home_likely": side[home]["likely_pts"], "away_likely": side[away]["likely_pts"]}
+
+
+def denver_meter(plays: pd.DataFrame, tg: pd.DataFrame, season: int) -> pd.DataFrame:
+    """Deserve-to-win share and deserved margin for each of Denver's regular-season games."""
+    g = tg[(tg.team == TEAM) & (tg.season == season) & (tg.game_type == "REG")].sort_values("week")
+    rows = []
+    for r in g.itertuples():
+        m = deserve_to_win(plays, r.game_id)
+        at_home = m["home"] == TEAM
+        rows.append({"game_id": r.game_id, "season": season, "week": r.week,
+                     "game": f"Wk {r.week} {'vs' if r.home else '@'} {r.opp}",
+                     "result": "W" if r.win == 1 else ("L" if r.win == 0 else "T"),
+                     "den_pts": int(r.pf), "opp_pts": int(r.pa), "one_score": bool(r.one_score),
+                     "deserve_to_win": m["p_home"] if at_home else 1 - m["p_home"],
+                     "deserved_margin": (m["home_likely"] - m["away_likely"]) * (1 if at_home else -1)})
+    return pd.DataFrame(rows)
+
+
+def meter_summary(d: pd.DataFrame) -> dict:
+    c = d[d.one_score]
+    return {"games": len(d), "wins": int((d.result == "W").sum()), "deserved_wins": float(d.deserve_to_win.sum()),
+            "close_games": len(c), "close_wins": int((c.result == "W").sum()),
+            "close_deserved_wins": float(c.deserve_to_win.sum()),
+            "close_better_side": int((c.deserve_to_win > 0.5).sum())}
 
 
 # ---------------------------------------------------------------------------
@@ -1779,6 +1873,14 @@ def main():
     s24 = seasons[seasons.season == 2024].iloc[0]
     traj = trajectory_games(tg, pbp, epa, (2024, SEASON, LIVE))
     cb = comeback_baseline(tg, pbp)
+    # Deserve-to-win cross-check (an independent method; see section 6b above)
+    mplays = {y: load_meter_plays(y, args.refresh) for y in (SEASON, LIVE)}
+    if not set(live.game_id) <= set(mplays[LIVE].game_id):   # cache older than the latest game
+        mplays[LIVE] = load_meter_plays(LIVE, True)
+    dtw = pd.concat([denver_meter(mplays[y], tg, y) for y in (SEASON, LIVE)], ignore_index=True)
+    ex = deserve_to_win(mplays[SEASON], METER["example"]["game_id"])
+    meter = {"by_season": {y: meter_summary(dtw[dtw.season == y]) for y in (SEASON, LIVE)},
+             "example_rebuilt": ex["p_home"], "example_published": METER["example"]["published"]}
 
     scorecard = [
         ("High", f"Denver were a good team, but {den.wins:.0f} wins overstated their underlying level.",
@@ -1876,6 +1978,7 @@ def main():
     checks.to_csv(OUT / "figure_checks.csv", index=False)
     log.round(3).to_csv(OUT / "game_log_2025.csv", index=False)
     traj.round(3).to_csv(OUT / "denver_games_2024_onward.csv", index=False)
+    dtw.round(3).to_csv(OUT / "deserve_to_win_denver.csv", index=False)
     prof.round(4).to_csv(OUT / "offence_defence_profile.csv", index=False)
     near.round(3).to_csv(OUT / "matched_teams.csv", index=False)
     y2y.to_csv(OUT / "denver_2024_vs_2025.csv", index=False)
@@ -1902,8 +2005,9 @@ def main():
     F["live_detail"] = live_x
     F["prereg"] = prereg
     F["comeback_baseline"] = cb
+    F["deserve_to_win"] = meter
     F["scale"] = {"games": int(sched.home_score.notna().sum()), "plays": int(pbp.posteam.notna().sum())}
-    R = {"live": live_x, "log": log, "traj": traj, "cb": cb, "prof": prof, "wr": wr, "mm": mm, "cgm": cgm, "near": near, "ms": ms, "rb": rb, "y2y": y2y,
+    R = {"live": live_x, "log": log, "traj": traj, "cb": cb, "dtw": dtw, "meter": meter, "prof": prof, "wr": wr, "mm": mm, "cgm": cgm, "near": near, "ms": ms, "rb": rb, "y2y": y2y,
          "po": po_tab, "po_bk": po_bk, "reg_q4": reg_q4, "scorecard": scorecard, "prereg": prereg,
          "po_qb": playoff_qb_notes(sched, po_tab, args.refresh)}
     (OUT / "findings.json").write_text(json.dumps(F, indent=2, default=float))
@@ -2267,6 +2371,60 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
           "records to drift back toward what efficiency predicts. Worth re-running at the end of the season.")),
         *prereg_paras(R["prereg"]),
     ]))
+
+    # A second opinion from an independent method
+    mt, dtw = R["meter"], R["dtw"]
+    m25, m26 = mt["by_season"][SEASON], mt["by_season"][LIVE]
+    d26 = dtw[(dtw.season == LIVE) & dtw.one_score].merge(g26[["game_id", "luck_total"]], on="game_id", how="left")
+    last = d26.iloc[-1]
+    mtab = pd.DataFrame({
+        "Game": d26.game, "Result": [f"{r} {a}-{b}" for r, a, b in zip(d26.result, d26.den_pts, d26.opp_pts)],
+        "Deserve-to-win": d26.deserve_to_win.map(pct),
+        "Deserved margin": d26.deserved_margin.map(lambda v: f"{v:+.1f}"),
+        "Chance-play luck (WP pts)": (100 * d26.luck_total).map(lambda v: f"{v:+.0f}"),
+    })
+    share25 = m25["close_better_side"] / m25["close_games"]
+    share26 = m26["close_better_side"] / max(m26["close_games"], 1)
+    S.append(dict(id="meter", title=f"A second opinion on {LIVE}: the deserve-to-win meter", paras=[
+        "Everything above rests on efficiency and win probability. This section checks the same question from a "
+        "completely separate direction, using the **deserve-to-win meter** from the public nfl_simulator project "
+        "(github.com/dgrifka/nfl_simulator). For a finished game it takes each team's success rate and yards per "
+        "play, with takeaways folded in, turns them into likely points using weights fitted on 2016–2023, and "
+        "reports how often play like that wins. 50% means an even game on the field; 80% means that team clearly "
+        "played better.",
+        f"**{LIVE} so far:** Denver have been the better side (above 50%) in **{m26['close_better_side']} of their "
+        f"{m26['close_games']} close games**, and have gone {record(m26['close_wins'], m26['close_games'])} in them. "
+        f"Play like that is normally worth about **{m26['close_deserved_wins']:.1f} wins** from those games. Over all "
+        f"{m26['games']} games it is {record(m26['wins'], m26['games'])} actual against {m26['deserved_wins']:.1f} "
+        f"deserved. **{SEASON}:** the better side in {m25['close_better_side']} of {m25['close_games']} close games "
+        f"({m25['close_deserved_wins']:.1f} deserved wins against {m25['close_wins']} actual), and "
+        f"{m25['deserved_wins']:.1f} deserved wins against {m25['wins']} over the season.",
+        ((f"So by a method that shares no model with the rest of this page, the {SEASON} close wins were mostly "
+          f"earned on the field, while the {LIVE} ones have run well ahead of how Denver played. That matches what "
+          "efficiency and chance plays show above.")
+         if share26 < share25 - 0.15 else
+         f"By this method Denver's close games in {SEASON} and {LIVE} look alike: they were the better side about "
+         "as often in both."),
+        f"**Latest close game:** {last.game} ({last.result} {last.den_pts}-{last.opp_pts}). Deserve-to-win "
+        f"{pct(last.deserve_to_win)}, chance-play luck {100 * last.luck_total:+.0f} points of win probability, so "
+        + ("Denver played well enough to win and the bounces went against them."
+           if last.deserve_to_win > 0.5 and last.luck_total < 0 else
+           "Denver played well enough to win and the bounces helped too."
+           if last.deserve_to_win > 0.5 else
+           "the result went Denver's way without the play to back it, and the bounces helped."
+           if last.luck_total > 0 else
+           "the result went Denver's way although neither the play nor the bounces favoured them."
+           if last.result == "W" else "the result matched the play."),
+        f"The meter is kinder to Denver's {SEASON} than the efficiency models ({m25['deserved_wins']:.1f} deserved wins "
+        f"against about {den.epa_wins:.0f} expected) because the two measure different things: the meter leans on "
+        f"success rate, where Denver's defence ranked #{int(pf25.loc[('Defence', 'success'), 'rank_2025'])}, while "
+        f"the efficiency models use EPA, where it ranked #{def25}.",
+        f"*Caveat:* this is a rebuild from that project's published formula and weights (version "
+        f"{METER['version']}), not its own output. On its published example ({METER['example']['home']} in week 1 "
+        f"of {SEASON}: {pct(mt['example_published'], 1)}) the rebuild gives {pct(mt['example_rebuilt'], 1)}, so read "
+        "these figures to within a couple of points. In the table, *deserved margin* is the gap in likely points "
+        f"and *chance-play luck* is this page's own measure from section {N['luck']}.",
+    ], table=mtab))
     S.append(dict(id="trajectory", title=f"Three seasons side by side: 2024 to {LIVE}", paras=[
         trajectory_para,
         "*How to read the chart:* each dot is one game. A dot above zero means Denver out-played the opponent "
@@ -2322,7 +2480,7 @@ def prereg_paras(t: dict) -> list[str]:
 
 
 SECTION_ORDER = ["checks", "season", "offdef", "expected", "ranges", "binomial", "games", "decided", "closemodels",
-                 "luck", "y2024", "history", "matched", "signals", "playoffs", "trajectory", "live", "robust",
+                 "luck", "y2024", "history", "matched", "signals", "playoffs", "trajectory", "live", "meter", "robust",
                  "scorecard"]
 
 
@@ -2634,6 +2792,14 @@ expected wins by {pc['den_best'] - pyth_wins:+.1f}.
 - Adding up win-probability changes treats each chance play as independent and assumes the rest of the game would
   have gone the same way. In reality teams change their play-calling after a big swing. The game simulation
   shares this assumption.
+
+**Deserve-to-win cross-check.** Method and weights are from nfl_simulator v{METER['version']} by dgrifka
+(MIT licence, {METER['url']}); the code here is a rebuild from its published formula. Plays counted: regular-season
+passes and runs with an EPA value, no two-point tries. Per team: success rate = (own successes + takeaways the
+offence lost EPA on) ÷ (own plays + takeaways); yards per play = (own yards + takeaway return yards) ÷ own plays.
+Likely points = {METER['mean'][0]:.2f} + {METER['mean'][1]:.2f} × success rate + {METER['mean'][2]:.2f} × yards per play. The share
+is the average over {METER['draws']:,} draws (weights, success rate and yards per play each drawn from their own
+uncertainty) of Φ(margin ÷ {METER['sigma']}). It uses no win probability and no charting data.
 
 **Limits.**
 - Small samples everywhere: 13 close games in 2025, {LIVE} still in progress. The history group is only teams with
@@ -2949,7 +3115,8 @@ say about their true level heading into {LIVE}?</p>
 {''.join(parts)}
 <section id="method">{md_block_to_html(method)}</section>
 <footer>Analysis by {AUTHOR}. Data: <a href="https://github.com/nflverse">nflverse</a> (schedules, play-by-play,
-FTN charting) via the nflreadpy Python package. Analysis, charts and page are reproduced by <code>analysis.py</code>.
+FTN charting) via the nflreadpy Python package. Deserve-to-win method and weights:
+<a href="{METER['url']}">nfl_simulator</a> by dgrifka. Analysis, charts and page are reproduced by <code>analysis.py</code>.
 <a href="{REPO_URL}/tree/main/broncos-luck-or-skill">Source on GitHub</a>.</footer>
 </main>
 {LIGHTBOX}

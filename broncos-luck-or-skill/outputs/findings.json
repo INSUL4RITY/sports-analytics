@@ -659,6 +659,30 @@
     "n_wins": 2018,
     "seasons": "2010\u20132024"
   },
+  "deserve_to_win": {
+    "by_season": {
+      "2025": {
+        "games": 17,
+        "wins": 14,
+        "deserved_wins": 12.753674370706756,
+        "close_games": 13,
+        "close_wins": 11,
+        "close_deserved_wins": 9.082309781042799,
+        "close_better_side": 11
+      },
+      "2026": {
+        "games": 13,
+        "wins": 10,
+        "deserved_wins": 6.141347871694665,
+        "close_games": 7,
+        "close_wins": 7,
+        "close_deserved_wins": 3.288267640325014,
+        "close_better_side": 3
+      }
+    },
+    "example_rebuilt": 0.7691204817661877,
+    "example_published": 0.749
+  },
   "scale": {
     "games": 6706,
     "plays": 764062
