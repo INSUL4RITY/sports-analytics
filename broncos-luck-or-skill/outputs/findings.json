@@ -1,9 +1,9 @@
 {
-  "cutoff": "2026 games played up to 10 Dec 2026 (Denver through week 13); data pulled 12 Dec 2026",
-  "updated": "updated 12 Dec 2026 (Denver through week 13)",
-  "last_week": 13,
-  "last_game": "2026-12-10",
-  "data_pulled": "2026-12-12",
+  "cutoff": "2026 games played up to 13 Dec 2026 (Denver through week 14, league through week 13); data pulled 14 Dec 2026",
+  "updated": "updated 14 Dec 2026 (Denver through week 14)",
+  "last_week": 14,
+  "last_game": "2026-12-13",
+  "data_pulled": "2026-12-14",
   "verdict": "A good team that won more close games than it can expect to repeat: about 11 wins of quality, plus about 3 from late-game results that history says don't carry over.",
   "checks": [
     {
@@ -304,36 +304,36 @@
     "den_luck_2025_excl_ot": -0.6361550934894487,
     "den_luck_rank_2025_excl_ot": 24,
     "n_ot_untied_den_2025": 9,
-    "den_luck_close_games": 1.7139854859425139,
+    "den_luck_close_games": 1.4512793655210185,
     "n_decided_by_luck": 0,
     "luck_year_to_year_r": 0.005305253370391745,
     "luck_pairs": 96,
     "n_chance_plays_den_2025": 1309,
     "simulation": {
-      "expected_wins": 4.20995,
-      "n_games": 6,
-      "p10": 3.0,
-      "p90": 6.0,
+      "expected_wins": 5.2088,
+      "n_games": 7,
+      "p10": 4.0,
+      "p90": 7.0,
       "p_11_or_more": 0.0,
       "dist": {
-        "0": 0.00045,
-        "1": 0.0083,
-        "2": 0.057,
-        "3": 0.1818,
-        "4": 0.33355,
-        "5": 0.30535,
-        "6": 0.11355
+        "1": 0.0006,
+        "2": 0.00825,
+        "3": 0.05685,
+        "4": 0.18225,
+        "5": 0.33395,
+        "6": 0.3043,
+        "7": 0.1138
       }
     }
   },
   "span_2024_2026": {
-    "os_wins": 18.0,
-    "os_games": 26,
-    "exp": 14.777331253435012,
-    "p_at_least": 0.13979794362501874
+    "os_wins": 19.0,
+    "os_games": 27,
+    "exp": 15.318628383808353,
+    "p_at_least": 0.1067523582361767
   },
   "live": {
-    "p_all_close_wins": 0.021525354041326338
+    "p_all_close_wins": 0.011655000817382648
   },
   "denver_by_season": [
     {
@@ -401,24 +401,24 @@
     },
     {
       "season": 2026,
-      "games": 12,
-      "wins": 9.0,
-      "record": "9-3",
-      "pf": 282.0,
-      "pa": 247.0,
-      "pyth_wins": 6.934538922439355,
-      "epa_wins": 6.607120056156551,
-      "net_epa": 0.032816692587563284,
-      "net_epa_rank": 13,
-      "os_games": 6,
-      "os_wins": 6.0,
-      "os_record": "6-0",
-      "exp_os_pct": 0.5274221731960066,
-      "exp_os_wins": 3.16453303917604,
-      "q4_net": 0.15002959810314642,
-      "q4_rank": 6,
-      "luck": 1.3982666447337657,
-      "luck_rank": 1
+      "games": 13,
+      "wins": 10.0,
+      "record": "10-3",
+      "pf": 306.0,
+      "pa": 269.0,
+      "pyth_wins": 7.4850043083527105,
+      "epa_wins": 7.208046479716549,
+      "net_epa": 0.035357978564296066,
+      "net_epa_rank": 11,
+      "os_games": 7,
+      "os_wins": 7.0,
+      "os_record": "7-0",
+      "exp_os_pct": 0.5294043099356256,
+      "exp_os_wins": 3.705830169549379,
+      "q4_net": 0.1549318976944629,
+      "q4_rank": 4,
+      "luck": 1.134235540182368,
+      "luck_rank": 3
     }
   ],
   "win_ranges": {
@@ -614,22 +614,22 @@
     {
       "confidence": "Still uncertain",
       "finding": "How the roughly 3 extra wins split between chance, coaching, quarterback execution and other situational factors.",
-      "evidence": "Chance plays explain none of them (they went slightly against Denver), but the data can't separate repeatable late-game skill from a hot streak in one season; the 2026 start (6-0 in close games) is too short to settle it."
+      "evidence": "Chance plays explain none of them (they went slightly against Denver), but the data can't separate repeatable late-game skill from a hot streak in one season; the 2026 start (7-0 in close games) is too short to settle it."
     }
   ],
   "live_detail": {
-    "games": 12,
-    "week": 13,
-    "off_rank": 14,
-    "def_rank": 11,
-    "luck": 1.3982666447337657,
-    "luck_rank": 1,
+    "games": 13,
+    "week": 14,
+    "off_rank": 16,
+    "def_rank": 10,
+    "luck": 1.134235540182368,
+    "luck_rank": 3,
     "luck_teams": 32,
     "close_by_type": {
-      "4th-down outcomes": 0.4821272159989252,
+      "4th-down outcomes": 0.3356094091412587,
       "interception-worthy throws": 0.6663299101259674,
-      "fumble recoveries": 0.34664659295689704,
-      "opponents' kicks": 0.21888176686072386
+      "fumble recoveries": 0.27114065451118335,
+      "opponents' kicks": 0.17819939174260907
     }
   },
   "prereg": {
@@ -639,12 +639,12 @@
     "alpha": 0.1,
     "luck_max": 0.5,
     "min_games": 4,
-    "n": 0,
-    "wins": 0,
-    "p_tail": null,
-    "luck": 0.0,
+    "n": 1,
+    "wins": 1,
+    "p_tail": 0.52,
+    "luck": -0.2586230546712265,
     "status": "pending",
-    "games_left": 5,
+    "games_left": 4,
     "known_close": 6,
     "thresholds": {
       "4": 4,
@@ -660,7 +660,7 @@
     "seasons": "2010\u20132024"
   },
   "scale": {
-    "games": 6693,
-    "plays": 761893
+    "games": 6706,
+    "plays": 764062
   }
 }
