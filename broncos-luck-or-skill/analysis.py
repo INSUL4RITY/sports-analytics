@@ -5,6 +5,8 @@ public nflverse data (via the nflreadpy package).
 
     python analysis.py            # uses cached data in data/raw/ when present
     python analysis.py --refresh  # re-downloads everything
+    python analysis.py --cached   # never downloads: rebuilds from the files already saved (used for corrections,
+                                  # so a changed number comes from the fix and not from newer data)
 
 Outputs:
     outputs/*.csv                         tables behind every finding
@@ -54,10 +56,28 @@ PREREG = {
     "luck_max": 0.5,      # ...and chance plays explain less than half a win of it
     "min_games": 4,       # fewer close games than this is too few to judge
 }
+# Correction published after an outside review. "before" figures are frozen exactly as first published, and "after"
+# figures as they stood on the correction date, so the record of what changed never moves with later data.
+CORRECTION = {
+    "date": "18 Dec 2026",
+    "closemodels_before": [   # the section 8 table as first published
+        ("Actual", "11", "85%", "", ""),
+        ("Coin flip", "6.5", "50%", "1.1%", "0.693"),
+        ("Season efficiency only", "7.5", "58%", "4.2%", ""),
+        ("A. Full-season efficiency of both teams + home", "8.3", "64%", "8.9%", "0.662"),
+        ("B. Pregame strength (2024 efficiency) + home", "7.2", "55%", "2.7%", "0.687"),
+        ("C. B + 2024 late-game QB play and 4th-quarter defence", "7.0", "54%", "2.1%", "0.687"),
+    ],
+    "closemodels_change": {"A": ("8.3", "8.0"), "B": ("7.2", "7.0"), "C": ("7.0", "6.8")},   # expected wins of 13
+    "closemodels_range": ("7.0–8.3", "6.8–8.0"),
+    "sim_mean": ("11.6", "11.7"), "sim_p14": ("14.5%", "14.7%"),
+    "os_games": ("4,060", "2,030"),
+}
 ONE_SCORE = 8                    # a one-score game is decided by 8 points or fewer
 PYTH_EXP = 2.37                  # standard NFL Pythagorean exponent
 HIST_FIRST = 2002                # first season of the 32-team era
-FIT = range(2010, 2025)          # seasons used to fit every model (Denver 2025 is out of sample)
+FIT = range(2010, 2025)          # seasons used to fit every model (Denver 2025 is never used to fit them)
+CACHED_ONLY = False              # set by --cached: use the saved data files as they are
 PBP_FIRST = 2010
 FTN_FIRST = 2022                 # FTN charting (interception-worthy throws) starts in 2022
 WP_TRAIN = range(2016, 2025)     # seasons used to train the win-probability stand-in model
@@ -90,7 +110,7 @@ def cached(name: str, loader, refresh: bool, max_age_hours: float | None = None)
     fresh = path.exists() and (
         max_age_hours is None or time.time() - path.stat().st_mtime < max_age_hours * 3600
     )
-    if fresh and not refresh:
+    if path.exists() and (CACHED_ONLY or (fresh and not refresh)):
         return pd.read_parquet(path)
     df = loader()
     RAW.mkdir(parents=True, exist_ok=True)
@@ -139,11 +159,13 @@ def team_games(sched: pd.DataFrame) -> pd.DataFrame:
     """One row per team per completed game."""
     g = sched.dropna(subset=["home_score", "away_score"])
     cols = ["game_id", "season", "game_type", "week", "gameday", "overtime"]
-    home = g[cols].assign(team=g.home_team, opp=g.away_team, home=1,
+    neutral = (g.location == "Neutral").values   # London, Mexico City, etc.: the listed home team has no home edge
+    home = g[cols].assign(team=g.home_team, opp=g.away_team, home=1, neutral=neutral,
                           pf=g.home_score, pa=g.away_score)
-    away = g[cols].assign(team=g.away_team, opp=g.home_team, home=0,
+    away = g[cols].assign(team=g.away_team, opp=g.home_team, home=0, neutral=neutral,
                           pf=g.away_score, pa=g.home_score)
     tg = pd.concat([home, away], ignore_index=True)
+    tg["site"] = np.where(tg.neutral, 0.0, np.where(tg.home == 1, 1.0, -1.0))   # +1 home, -1 away, 0 neutral
     tg["margin"] = tg.pf - tg.pa
     tg["win"] = np.select([tg.margin > 0, tg.margin < 0], [1.0, 0.0], 0.5)  # ties = half a win
     tg["one_score"] = tg.margin.abs() <= ONE_SCORE
@@ -256,8 +278,9 @@ def expected_wins(ts: pd.DataFrame, epa: pd.DataFrame):
     cur["os_wins_over_exp"] = cur.os_wins - cur.exp_os_pct * cur.os_games
     models = {
         "epa_win_model": {"intercept": a, "slope": b, "r2": r2, "n": len(fit)},
+        # every one-score game appears in two team-seasons, so team appearances = 2 x games
         "epa_os_model": {"intercept": a2, "slope": b2, "r2": r2_os, "n": len(fo),
-                         "games": int(fo.os_games.sum())},
+                         "team_games": int(fo.os_games.sum())},
     }
     return m, cur.sort_values("wins_over_epa", ascending=False), models
 
@@ -919,7 +942,7 @@ def game_log(tg: pd.DataFrame, pbp: pd.DataFrame, epa: pd.DataFrame, season: int
         result=np.where(g.win == 1, "W", np.where(g.win == 0, "L", "T")),
         den_net_epa=g.game_id.map(net), opp_net_epa=g.opp.map(e.net_epa), opp_rank=g.opp.map(e["rank"]),
     )
-    return out[["game_id", "week", "game", "opp", "home", "result", "pf", "pa", "margin", "one_score",
+    return out[["game_id", "week", "game", "opp", "home", "site", "result", "pf", "pa", "margin", "one_score",
                 "den_net_epa", "opp_net_epa", "opp_rank"]].reset_index(drop=True)
 
 
@@ -973,16 +996,20 @@ def off_def_profile(pbp: pd.DataFrame, seasons=(2024, 2025)) -> pd.DataFrame:
 
 
 def fit_margin_model(tg: pd.DataFrame, epa: pd.DataFrame):
-    """Game margin from season-long efficiency gap and home field: margin = h*site + b*(net - opp_net)."""
+    """Game margin from season-long efficiency gap and home field: margin = h*site + b*(net - opp_net).
+
+    site is +1 for the home team and 0 at a neutral site, so the same h applies with the sign flipped for the
+    away team (no separate intercept)."""
     g = tg[(tg.game_type == "REG") & tg.season.isin(FIT)].merge(
         epa[["team", "season", "net_epa"]], on=["team", "season"]).merge(
         epa[["team", "season", "net_epa"]].rename(columns={"team": "opp", "net_epa": "opp_net"}),
         on=["opp", "season"])
     g = g[g.home == 1]   # one row per game
-    X = np.column_stack([np.ones(len(g)), g.net_epa - g.opp_net])
+    X = np.column_stack([g.site, g.net_epa - g.opp_net])
     beta, *_ = np.linalg.lstsq(X, g.margin.values, rcond=None)
     sd = float(np.std(g.margin.values - X @ beta, ddof=2))
-    return {"home": float(beta[0]), "slope": float(beta[1]), "sd": sd, "n": len(g)}
+    return {"home": float(beta[0]), "slope": float(beta[1]), "sd": sd, "n": len(g),
+            "n_neutral": int((g.site == 0).sum())}
 
 
 def win_ranges(den: pd.Series, log: pd.DataFrame, mm: dict, models: dict, m: pd.DataFrame) -> dict:
@@ -996,8 +1023,7 @@ def win_ranges(den: pd.Series, log: pd.DataFrame, mm: dict, models: dict, m: pd.
     a, b = models["epa_win_model"]["intercept"], models["epa_win_model"]["slope"]
     resid_sd = float(np.std(fit.win_pct - (a + b * fit.net_epa), ddof=2) * n)
     # 3) Game-by-game: Denver's and each opponent's season efficiency, home field and normal game-to-game noise
-    site = np.where(log.home == 1, 1.0, -1.0)
-    mu = mm["home"] * site + mm["slope"] * (den.net_epa - log.opp_net_epa.values)
+    mu = mm["home"] * log.site.values + mm["slope"] * (den.net_epa - log.opp_net_epa.values)
     margins = np.random.default_rng(SEED).normal(mu, mm["sd"], (N_SIMS, len(mu)))
     sim = (margins > 0).sum(axis=1)
     q = lambda x: (float(np.percentile(x, 10)), float(np.percentile(x, 90)))   # noqa: E731
@@ -1025,7 +1051,13 @@ def close_game_models(tg: pd.DataFrame, epa: pd.DataFrame, sm: pd.DataFrame, gam
     A: season-long efficiency of both teams + home field (the full-game profile)
     B: pregame strength only (both teams' previous-season efficiency + home field)
     C: B plus previous-season late-game performance (QB late & close, 4th-quarter defence)
-    Season-by-season cross-validation shows whether late-game ability adds anything out of sample."""
+    A look-back test (each season scored by a model fitted on all the other seasons) shows whether late-game
+    ability adds anything. It is not a forecast test: the other seasons include later ones, and model A's
+    efficiency figures include the game being predicted.
+
+    Every input is "this team minus the opponent" and site is +1 home, -1 away, 0 neutral, with no separate
+    intercept. Swapping the two teams therefore flips the sign of every input, so their win chances must sum to
+    one; the function stops if they don't."""
     from sklearn.linear_model import LogisticRegression
     feat = sm[["team", "season", "net_epa", "late_close_dropback_epa", "q4_def_epa"]].copy()
     prev = feat.assign(season=feat.season + 1).rename(columns={
@@ -1036,27 +1068,36 @@ def close_game_models(tg: pd.DataFrame, epa: pd.DataFrame, sm: pd.DataFrame, gam
         d = d.merge(feat, on=["team", "season"]).merge(
             feat.rename(columns=lambda c: c if c == "season" else "opp_" + c).rename(columns={"opp_team": "opp"}),
             on=["opp", "season"])
-        d["site"] = np.where(d.home == 1, 1.0, -1.0)
         d["d_net"], d["d_prev"] = d.net_epa - d.opp_net_epa, d.prev_net - d.opp_prev_net
         d["d_qb"], d["d_q4d"] = d.prev_qb - d.opp_prev_qb, -(d.prev_q4d - d.opp_prev_q4d)
         return d
 
     hist = tg[(tg.game_type == "REG") & tg.one_score & (tg.margin != 0) & tg.season.between(PBP_FIRST + 1, FIT.stop - 1)]
-    hist = build(hist[hist.home == 1]).dropna(subset=["d_prev", "d_qb", "d_q4d"])
+    both = build(hist).dropna(subset=["d_prev", "d_qb", "d_q4d"])   # each game from both teams' side
+    hist = both[both.home == 1]                                      # one row per game for fitting
     specs = {"A": ["site", "d_net"], "B": ["site", "d_prev"], "C": ["site", "d_prev", "d_qb", "d_q4d"]}
     y = (hist.margin > 0).astype(int).values
-    res = {"n_games": len(hist)}
+    res = {"n_games": len(hist), "n_neutral": int((hist.site == 0).sum())}
     den = build(tg[tg.game_id.isin(games.game_id) & (tg.team == TEAM)])
+    opp = build(tg[tg.game_id.isin(games.game_id) & (tg.team != TEAM)]).set_index("game_id").loc[den.game_id]
+
+    def fit(X, t):   # no intercept: home field is carried by site alone
+        return LogisticRegression(C=1e6, max_iter=1000, fit_intercept=False).fit(X, t)
     for name, cols in specs.items():
         losses = []
         for s in sorted(hist.season.unique()):   # leave one season out
             tr, te = hist.season != s, hist.season == s
-            mdl = LogisticRegression(C=1e6, max_iter=1000).fit(hist.loc[tr, cols], y[tr])
+            mdl = fit(hist.loc[tr, cols], y[tr])
             pr = np.clip(mdl.predict_proba(hist.loc[te, cols])[:, 1], 1e-6, 1 - 1e-6)
             losses.append(-(y[te] * np.log(pr) + (1 - y[te]) * np.log(1 - pr)))
-        mdl = LogisticRegression(C=1e6, max_iter=1000).fit(hist[cols], y)
+        mdl = fit(hist[cols], y)
         p = mdl.predict_proba(den[cols])[:, 1]
+        # Test: in every game the two teams' win chances sum to one
+        pair = pd.Series(mdl.predict_proba(both[cols])[:, 1], index=both.game_id.values).groupby(level=0).sum()
+        gap = max(float((pair - 1).abs().max()), float(np.abs(p + mdl.predict_proba(opp[cols])[:, 1] - 1).max()))
+        assert gap < 1e-9, f"model {name}: home and away win chances don't sum to one (off by {gap:.4f})"
         res[name] = {"log_loss": float(np.concatenate(losses).mean()), "coefs": dict(zip(cols, map(float, mdl.coef_[0]))),
+                     "max_symmetry_gap": gap,
                      "den_exp_wins": float(p.sum()), "den_rate": float(p.mean()),
                      "p_at_least_actual": poisson_binomial_tail(int((den.win == 1).sum()), p)}
     res["coin_log_loss"] = float(np.log(2))
@@ -1728,7 +1769,10 @@ def html_table(df: pd.DataFrame, num_from: int = 1) -> str:
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--refresh", action="store_true", help="re-download all data")
+    ap.add_argument("--cached", action="store_true", help="never download; rebuild from the saved data files")
     args = ap.parse_args()
+    global CACHED_ONLY
+    CACHED_ONLY = args.cached
     OUT.mkdir(exist_ok=True)
 
     print("Loading nflverse data ...")
@@ -1763,6 +1807,10 @@ def main():
 
     # 1. Expected wins
     m, cur, models = expected_wins(ts, epa)
+    fit_reg = tg[(tg.game_type == "REG") & tg.season.isin(FIT)]
+    models["epa_os_model"]["games"] = int(fit_reg[fit_reg.one_score].game_id.nunique())
+    assert models["epa_os_model"]["team_games"] == 2 * models["epa_os_model"]["games"], "one-score count mismatch"
+    os_share = float(fit_reg[fit_reg.home == 1].one_score.mean())   # share of games decided by one score
     den = cur[cur.team == TEAM].iloc[0]
     pyth_check = pyth_exponent_check(ts, den)
     rank_net = int((cur.net_epa > den.net_epa).sum()) + 1
@@ -1815,8 +1863,15 @@ def main():
               "unusual_luck" if p_t < pr["alpha"] else "consistent")
     thresholds = {n: next((k for k in range(n + 1) if binom_tail(k, n, pr["p"]) < pr["alpha"]), None)
                   for n in range(pr["min_games"], 9)}
+    # Outcomes that can still happen: at most n_t + left qualifying games, and no more losses than already taken
+    reachable = {n: k for n, k in thresholds.items()
+                 if k is not None and n_t <= n <= n_t + left and k - k_t <= n - n_t}
+    need = max(0, pr["min_games"] - n_t)   # more close games needed before the test can judge at all
+    p_enough = (1.0 if need == 0 else 0.0 if need > left else binom_tail(need, left, os_share))
     prereg = {**pr, "n": n_t, "wins": k_t, "p_tail": p_t, "luck": luck_t, "status": status,
-              "games_left": left, "known_close": int((g26.week < pr["from_week"]).sum()), "thresholds": thresholds}
+              "games_left": left, "known_close": int((g26.week < pr["from_week"]).sum()), "thresholds": thresholds,
+              "reachable": reachable, "close_games_needed": need, "league_one_score_share": os_share,
+              "p_enough_games": p_enough}
     s3 = seasons[seasons.season >= 2024]
     ps = np.concatenate([[p] * int(n) for p, n in zip(s3.exp_os_pct, s3.os_games)])
     span = {"os_wins": float(s3.os_wins.sum()), "os_games": int(s3.os_games.sum()),
@@ -1896,7 +1951,7 @@ def main():
          f"Across teams, 4th-quarter defence repeats at r = {sg.loc['q4_def_epa', 'year_to_year_r']:.2f} and QB late & "
          f"close at r = {sg.loc['late_close_dropback_epa', 'year_to_year_r']:.2f}, against "
          f"{sg.loc['net_epa', 'year_to_year_r']:.2f} for efficiency. Adding last season's late-game numbers to a "
-         f"close-game model did not improve its out-of-sample predictions "
+         f"close-game model did not improve its predictions in a look-back test "
          f"(log loss {cgm['C']['log_loss']:.5f} with them vs {cgm['B']['log_loss']:.5f} without; lower is better)."),
         ("Moderate", "The underlying quality came mainly from the defence.",
          f"Defence ranked #{pf_.loc[('Defence', 'success'), 'rank_2025']} in success rate allowed and "
@@ -2101,8 +2156,9 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         f"for {PYTH_EXP}). With {pc['best']:.2f}, Denver's expected wins rise to {pc['den_best']:.1f}, so they still "
         f"won about {den.wins - pc['den_best']:.0f} more than their points predicted. Any exponent from 2 to 3 gives "
         f"{pc['den_2']:.1f}–{pc['den_3']:.1f} expected wins, so the finding doesn't depend on this choice.",
-        f"**Close games.** Fitting one-score win % on net EPA per play (same team-seasons, "
-        f"{mo['epa_os_model']['games']:,} one-score games, weighted by games played) shows that a team as "
+        f"**Close games.** Fitting one-score win % on net EPA per play (same team-seasons; "
+        f"{mo['epa_os_model']['games']:,} one-score games, which is {mo['epa_os_model']['team_games']:,} team "
+        f"appearances because each game counts once for each team; weighted by games played) shows that a team as "
         f"efficient as Denver typically wins **{pct(binom['p_hat'])}** of close games. That is better than 50%, "
         f"but efficiency explains only a small part of close results (R² = {mo['epa_os_model']['r2']:.2f}). "
         f"That means {binom['p_hat'] * n_os:.1f} expected close wins out of {n_os}. Denver won {k_os}: "
@@ -2251,10 +2307,12 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         f"to **{luck['den_luck_2025_excl_ot']:+.2f} wins** ({ordinal(luck['den_luck_rank_2025_excl_ot'])} of 32). "
         + ("Either way the bounces went against Denver, so the conclusion is the same."
            if luck['den_luck_2025_excl_ot'] < 0 else "That changes the sign, so this result is fragile."),
-        f"**Simulation.** Replaying the 13 close games {N_SIMS:,} times with every chance play redrawn at its "
+        f"**Sensitivity check.** Replaying the 13 close games {N_SIMS:,} times with every chance play redrawn at its "
         f"normal rate, and everything else kept the same, gives an average of **{sim['expected_wins']:.1f} close "
         f"wins** (middle 80% of replays: {sim['p10']:.0f} to {sim['p90']:.0f}). {k_os} or more happens in "
-        f"{pct(sim['p_11_or_more'])} of replays. The average is a little below {k_os} even though chance plays went "
+        f"{pct(sim['p_11_or_more'])} of replays. This starts from the results that actually happened and only "
+        f"redraws the chance plays, so the {pct(sim['p_11_or_more'])} shows how sensitive the record is to bounces. "
+        f"It is not Denver's chance of going {k_os}-{n_os - k_os}. The average is a little below {k_os} even though chance plays went "
         "slightly against Denver. That's because a game can't be more than won: when replayed bounces go "
         "Denver's way in a game they already won, nothing changes, but when they go the other way a win can "
         "turn into a loss.",
@@ -2447,25 +2505,59 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
 
 def prereg_paras(t: dict) -> list[str]:
     """The test written down in advance, and where it stands now."""
-    th = t["thresholds"]
-    perfect = [f"{k}-0" for n, k in th.items() if k == n]
-    partial = [f"{k} of {n}" for n, k in th.items() if k is not None and k < n]
-    examples = (f"going {', '.join(perfect[:-1])} or {perfect[-1]}" if len(perfect) > 1 else
-                f"going {perfect[0]}" if perfect else "") + (f", or winning at least {' or '.join(partial)}" if partial else "")
+    th, reach, left = t["thresholds"], t["reachable"], t["games_left"]
+
+    def spell(d: dict) -> str:   # {games: wins needed} in words
+        perfect = [f"{k}-0" for n, k in d.items() if k == n]
+        partial = [f"{k} of {n}" for n, k in d.items() if k is not None and k < n]
+        return ((f"going {', '.join(perfect[:-1])} or {perfect[-1]}" if len(perfect) > 1 else
+                 f"going {perfect[0]}" if perfect else "")
+                + ((", or " if perfect else "") + f"winning at least {' or '.join(partial)}" if partial else ""))
+
+    # Only outcomes that can still happen are listed (the thresholds themselves are the ones set in advance)
+    if left and reach:
+        examples = (f"with at most {t['n'] + left} qualifying games now possible, that means {spell(reach)}"
+                    if len(reach) < len(th) else f"that means {spell(reach)}")
+    elif left:
+        examples = "no record that unusual can still be reached this season"
+    elif t["n"] >= t["min_games"] and th.get(t["n"]) is not None:
+        examples = f"over {t['n']} games, that means winning at least {th[t['n']]}"
+    else:
+        examples = ""
     test = (f"**The test, written down on {t['written']}, before any of the games it judges.** Only one-score games "
             f"from week {t['from_week']} onward count: the first {t['known_close']} close games of {LIVE} were already "
             f"known when the test was set, so they can't be used to judge it. The yardstick is {pct(t['p'])} per close "
             f"game, Denver's own expected rate from their {LIVE} efficiency at that point. **By the end of the regular "
             f"season, the finding counts as wrong for Denver if both of these are true:** (1) their close-game record "
-            f"from week {t['from_week']} is one a {pct(t['p'])} team would reach less than {pct(t['alpha'])} of the time "
-            f"(that means {examples}); and (2) chance plays explain less than "
+            f"from week {t['from_week']} is one a {pct(t['p'])} team would reach less than {pct(t['alpha'])} of the time"
+            + (f" ({examples})" if examples else "") + "; and (2) chance plays explain less than "
             f"{'half a win' if t['luck_max'] == 0.5 else str(t['luck_max']) + ' wins'} of it. If their record is in the normal range, the finding stands. With fewer "
             f"than {t['min_games']} close games in that stretch, there is too little to judge either way.")
     rec = record(t["wins"], t["n"])
     s, since = t["status"], f"{rec} in close games since week {t['from_week']}"
-    if s == "pending":
-        status = (f"no close games in the test window yet ({t['games_left']} regular-season games left)."
-                  if t["n"] == 0 else f"{since}: too few to judge yet ({t['games_left']} regular-season games left).")
+    luck_cap = "half a win" if t["luck_max"] == 0.5 else f"{t['luck_max']} wins"
+    if s == "pending" and not left:
+        status = (("no close games" if t["n"] == 0 else rec) + f" in close games since week "
+                  f"{t['from_week']}: the regular season ended with fewer than {t['min_games']} qualifying games, so "
+                  "by the rule set in advance there is **too little to judge either way**.")
+    elif s == "pending":
+        need = t["close_games_needed"]
+        status = (f"no close games in the test window yet, with {left} regular-season games left. "
+                  if t["n"] == 0 else f"{since}, with {left} regular-season games left: too few to judge yet. ")
+        if need > left:
+            status += (f"The test needs at least {t['min_games']} qualifying games and that can no longer happen, "
+                       "so it will end as **\"too few to judge\"**.")
+        else:
+            must = ("the last game must be" if left == 1 else f"all {left} remaining games must be" if need == left
+                    else f"at least {need} of the last {left} must be")
+            status += (f"The test needs at least {t['min_games']} qualifying games, so {must} decided by "
+                       f"{ONE_SCORE} points or fewer. About half of NFL games are "
+                       f"({pct(t['league_one_score_share'])} in {FIT.start}–{FIT.stop - 1}), which gives roughly a "
+                       f"{pct(t['p_enough_games'])} chance of enough close games"
+                       + (", so **the most likely ending is \"too few to judge\"**. "
+                          if t["p_enough_games"] < 0.5 else ". ")
+                       + (f"Only {spell(reach)}, with chance plays explaining less than {luck_cap}, can still count "
+                          "against the finding." if reach else "No remaining result can count against the finding."))
     elif s == "consistent":
         status = (f"{since}, which a {pct(t['p'])} team would reach {pct(t['p_tail'])} of the time. That is within "
                   "the normal range, so the finding stands.")
@@ -2565,6 +2657,9 @@ def retrospective_sections(F, den, games, bk, sg, hs, binom, R, N, s24, lv):
          pct(wr["sim_p_actual"], 1)),
     ], columns=["Method", "Expected wins", "Middle 80%", f"Chance of {den.wins:.0f}+"])
     mm = R["mm"]
+    sim_note = (f"*Corrected on {CORRECTION['date']}.* The simulation row first read {CORRECTION['sim_mean'][0]} expected "
+                f"wins and a {CORRECTION['sim_p14'][0]} chance of {den.wins:.0f}+, when the London game was counted "
+                "as an away game for Denver.")
     S.append(dict(id="ranges", title=f"How sure is “about {den.epa_wins:.0f} wins”?", paras=[
         f"{den.epa_wins:.0f} expected wins is a point estimate, not proof that Denver were exactly an "
         f"{den.epa_wins:.0f}-win team. Three ways to put a range on it:",
@@ -2574,13 +2669,15 @@ def retrospective_sections(F, den, games, bk, sg, hs, binom, R, N, s24, lv):
         f"gives an 80% range of {wr['epa_80'][0]:.1f}–{wr['epa_80'][1]:.1f}. **Game by game:** each of Denver's 17 "
         f"games is simulated from both teams' season-long efficiency and home field (fitted on {mm['n']:,} games, "
         f"2010–2024: a 0.1 gap in net EPA per play is worth about {mm['slope'] / 10:.1f} points of margin, home "
-        f"field about {mm['home']:.1f}, and results scatter by about {mm['sd']:.0f} points around that).",
+        f"field about {mm['home']:.1f}, and results scatter by about {mm['sd']:.0f} points around that; a game at a "
+        "neutral site, such as Denver's week 6 game in London, gets no home-field edge either way).",
         f"All three agree: **Denver's underlying level was roughly {wr['sim_80'][0]:.0f} to {wr['sim_80'][1]:.0f} "
         f"wins**, and {den.wins:.0f} sits at the top end, reached in {pct(wr['sim_p_actual'])} of simulated seasons. "
         f"The game-by-game simulation is a little higher ({wr['sim_mean']:.1f}) than the other two because it "
         "accounts for Denver's schedule, which included several weak opponents.",
         "*How to read the chart:* each bar is the share of simulated seasons ending with that many wins. The "
         "orange bar is what actually happened.",
+        sim_note,
     ], img=("9_win_range.png", "Histogram of simulated win totals"), table=wt))
 
     # --- Close-game expectations, four ways
@@ -2594,24 +2691,32 @@ def retrospective_sections(F, den, games, bk, sg, hs, binom, R, N, s24, lv):
          pct(cgm["B"]["den_rate"]), pct(cgm["B"]["p_at_least_actual"], 1), f"{cgm['B']['log_loss']:.3f}"),
         ("C. B + 2024 late-game QB play and 4th-quarter defence", f"{cgm['C']['den_exp_wins']:.1f}",
          pct(cgm["C"]["den_rate"]), pct(cgm["C"]["p_at_least_actual"], 1), f"{cgm['C']['log_loss']:.3f}"),
-    ], columns=["Model", f"Expected close wins (of {n_os})", "Win rate", f"Chance of {k_os}+", "Out-of-sample log loss"])
+    ], columns=["Model", f"Expected close wins (of {n_os})", "Win rate", f"Chance of {k_os}+", "Look-back log loss"])
+    ct_before = pd.DataFrame(CORRECTION["closemodels_before"], columns=[
+        "Model", f"Expected close wins (of {n_os})", "Win rate", f"Chance of {k_os}+", "Out-of-sample log loss"])
     S.append(dict(id="closemodels", title="Close-game expectations, four ways", paras=[
         "The earlier estimate (58%) only used Denver's own efficiency. A sharper version models every one-score "
         f"game from {PBP_FIRST + 1} to 2024 ({cgm['n_games']:,} games) using **both** teams' strength and home "
-        "field, then applies it to Denver's 13. Model A uses each team's full-season efficiency; model B uses only "
-        "what was known before the season (the previous year's efficiency); model C adds last season's late-game "
-        "quarterback play and fourth-quarter defence, to test whether late-game ability carries over.",
+        "field (home +1, away −1, neutral site 0), then applies it to Denver's 13. Model A uses each team's "
+        "full-season efficiency; model B uses only what was known before the season (the previous year's "
+        "efficiency); model C adds last season's late-game quarterback play and fourth-quarter defence, to test "
+        "whether late-game ability carries over. Model A's efficiency figures include the game being predicted, so "
+        "it describes the season in hindsight and is not a forecast.",
         f"Every version expects Denver to win **{min(cgm[k]['den_exp_wins'] for k in 'ABC'):.1f}–"
         f"{max(cgm[k]['den_exp_wins'] for k in 'ABC'):.1f}** of the 13, not 11. Model A is higher than the "
         "earlier estimate because Denver's close games included several weak opponents.",
-        f"**Does late-game ability repeat?** Model C fits the past no better than model B when tested season by "
-        f"season out of sample (log loss {cgm['C']['log_loss']:.5f} vs {cgm['B']['log_loss']:.5f}; lower is "
+        f"**Does late-game ability repeat?** Model C does no better than model B in a look-back test, where each "
+        f"season is scored by a model fitted on all the other seasons, earlier and later (log loss "
+        f"{cgm['C']['log_loss']:.5f} vs {cgm['B']['log_loss']:.5f}; lower is "
         f"better, a coin flip scores {cgm['coin_log_loss']:.3f}). In other words, a team's late-game numbers one "
         "year tell you essentially nothing extra about its close games the next. That is the direct test of "
         "whether some teams have a repeatable close-game edge, and across the league the answer is no.",
         "Log loss measures how good a model's probabilities are; lower is better. Starting field position and "
         "in-game quarterback changes aren't in these pregame models.",
-    ], table=ct))
+        f"*Corrected on {CORRECTION['date']}.* These models first handled home and away inconsistently, which "
+        f"overstated Denver's away games; the range was first published as {CORRECTION['closemodels_range'][0]}. "
+        "The original table is kept below, and the full note is under Corrections at the end.",
+    ], table=ct, table2=(f"As first published (before the correction of {CORRECTION['date']})", ct_before)))
 
     # --- 2024 vs 2025
     y = y2y.set_index("Stat")
@@ -2829,7 +2934,11 @@ def write_readme(S, F, method: str):
             body.append(f"![{s['img'][1]}](figures/{s['img'][0]})\n")
         if s.get("table") is not None:
             body.append(md_table(s["table"]) + "\n")
+        if s.get("table2"):
+            body.append(f"**{s['table2'][0]}**\n")
+            body.append(md_table(s["table2"][1]) + "\n")
     body.append(method)
+    body.append("### Corrections\n\n" + corrections_md())
     readme = ROOT / "README.md"
     text = readme.read_text(encoding="utf-8")
     start, end = "<!-- FINDINGS:START -->", "<!-- FINDINGS:END -->"
@@ -2966,19 +3075,62 @@ def live_callout(F: dict) -> str:
             + f" A test of the finding for the rest of the season was written down on {F['prereg']['written']}.")
 
 
+def correction_callout() -> str:
+    """One-line pointer to the correction, for the top of the page."""
+    c = CORRECTION
+    return (f"**Correction, {c['date']}:** an outside review found an error in how the close-game models in section "
+            f"{SECTION_ORDER.index('closemodels')} handled home and away games. It is fixed: Denver's expected close "
+            f"wins there moved from {c['closemodels_range'][0]} to {c['closemodels_range'][1]} of 13. The main "
+            "conclusion is unchanged.")
+
+
+def corrections_md() -> str:
+    """The dated correction in full: what was wrong, what changed, and what did not."""
+    c, n = CORRECTION, SECTION_ORDER.index
+    ch = c["closemodels_change"]
+    return f"""**{c['date']}.** An outside review rebuilt this analysis independently and checked it line by line
+against the code. The main conclusion held up (about 11 wins of quality against 14 actual), but it found the
+problems below. Each is fixed, and where a number changed the figure first published is shown next to the new one.
+
+- **Home and away in the close-game models (section {n('closemodels')}).** The home-field effect was split across two
+  terms and only one of them was reversed for away games. So Denver's away games were treated as if played on neutral
+  ground, and the two teams' chances in a game added up to 102–104% instead of 100%. Now the site is +1 at home, −1
+  away and 0 at a neutral site (Denver's week 6 game against the Jets was in London), and the run stops if any game's
+  two win chances don't add up to 100%. Denver's expected close wins of 13: model A {ch['A'][0]} → {ch['A'][1]},
+  model B {ch['B'][0]} → {ch['B'][1]}, model C {ch['C'][0]} → {ch['C'][1]}. The original table is kept in that section.
+- **Neutral site in the season simulation (section {n('ranges')}).** The same site rule now applies there, so the
+  London game no longer counts as a road game. Average simulated wins {c['sim_mean'][0]} → {c['sim_mean'][1]}; chance
+  of 14 or more {c['sim_p14'][0]} → {c['sim_p14'][1]}; the 9–14 range is unchanged.
+- **Counting one-score games (section {n('expected')}).** "{c['os_games'][0]} one-score games" counted every game once
+  for each team. It is {c['os_games'][1]} games ({c['os_games'][0]} team appearances). No result changes.
+- **"Out of sample" in section {n('closemodels')}.** That test scores each season with a model fitted on all the other
+  seasons, later ones included, and model A uses full-season efficiency that includes the game being predicted. It is
+  now called a look-back test. The test itself is the same.
+- **The replay of chance plays (section {n('luck')})** is now headed "sensitivity check", because it starts from the
+  actual results and is not an estimate of Denver's chance of going 11-2.
+- **The {LIVE} test (section {n('live')}).** The thresholds written down on {PREREG['written']} are unchanged. The
+  wording now lists only the outcomes that can still happen, and says plainly when the most likely ending is too few
+  close games to judge.
+
+A second script, `verify.py`, now also checks the one-score game count and the home/away symmetry, which its earlier
+checks would not have caught.
+"""
+
+
 def recruiter_brief(F: dict) -> str:
     """Short summary for a recruiter or hiring manager: what the work rests on and how it was checked."""
     sc = F["scale"]
     rows = [
         ("Based on", f"Public nflverse data only: {sc['games']:,} NFL games ({HIST_FIRST}–{LIVE}) and "
                      f"{sc['plays']:,} plays ({PBP_FIRST}–{LIVE})."),
-        ("Methods", "Expected-win models (Pythagorean and regression), binomial tests, logistic regression tested "
-                    f"one season at a time, Monte Carlo simulation ({N_SIMS:,} runs), a gradient-boosted "
+        ("Methods", "Expected-win models (Pythagorean and regression), binomial tests, logistic regression checked "
+                    f"with a look-back test (one season held out at a time), Monte Carlo simulation ({N_SIMS:,} runs), a gradient-boosted "
                     "win-probability model, nearest-neighbour matching and robustness checks."),
-        ("How it was checked", f"Models are fitted on {FIT.start}–{FIT.stop - 1} only, so {SEASON} is out of sample. "
-                               f"A test of the finding on {LIVE} was written down before the games it judges. A "
-                               "second script recomputes the headline figures independently, and one command "
-                               "rebuilds every number, chart and this page."),
+        ("How it was checked", f"Model settings are fitted on {FIT.start}–{FIT.stop - 1} only, so Denver's {SEASON} "
+                               f"season is never used to fit the model that judges it. A test of the finding on "
+                               f"{LIVE} was written down before the games it judges. A second script recomputes the "
+                               "headline figures independently, and one command rebuilds every number, chart and "
+                               f"this page. An outside review led to a dated correction on {CORRECTION['date']}."),
         ("Built with", "Python (pandas, NumPy, scikit-learn, matplotlib). Code written with Claude Code, an AI "
                        "coding assistant; I set the questions, the validation design and the tests, and checked "
                        "every result."),
@@ -3066,6 +3218,9 @@ def write_page(S, F, den, binom, method: str):
         elif s.get("table") is not None:
             tbl = html_table(s["table"].astype(str).map(_h.escape))
             parts.append(tbl if len(s["table"]) <= 18 else f"<details><summary>Show the table</summary>{tbl}</details>")
+        if s.get("table2"):
+            parts.append(f"<p><strong>{_h.escape(s['table2'][0])}</strong></p>"
+                         + html_table(s["table2"][1].astype(str).map(_h.escape)))
         parts.append("</section>")
     verdict = S[0]
     title = "Broncos 2025: Luck or Skill?"
@@ -3106,14 +3261,17 @@ say about their true level heading into {LIVE}?</p>
 {recruiter_brief(F)}
 <div class="tiles">{''.join(f'<div class="tile"><div class="v">{v}</div><div class="l">{l}</div></div>' for v, l in tiles)}</div>
 <p class="note live">{bold_md_to_html(live_callout(F))} <a href="#live">See section {SECTION_ORDER.index('live')}.</a></p>
+<p class="note">{bold_md_to_html(correction_callout())} <a href="#corrections">See the correction.</a></p>
 <div class="verdict">{bold_md_to_html(verdict['paras'][0])}</div>
 <p>{bold_md_to_html(verdict['paras'][1])}</p>
 <p class="note">{bold_md_to_html(verdict['paras'][2])}</p>
 <nav class="toc" aria-label="Contents"><p class="toc-h">Contents</p><ul>{''.join(
     f'<li><a href="#{s["id"]}">{_h.escape(s["title"])}</a></li>' for s in S if s["id"] != "verdict")}
-<li><a href="#method">Method, assumptions and limits</a></li></ul></nav>
+<li><a href="#method">Method, assumptions and limits</a></li>
+<li><a href="#corrections">Corrections</a></li></ul></nav>
 {''.join(parts)}
 <section id="method">{md_block_to_html(method)}</section>
+<section id="corrections">{md_block_to_html("### Corrections" + chr(10) + chr(10) + corrections_md())}</section>
 <footer>Analysis by {AUTHOR}. Data: <a href="https://github.com/nflverse">nflverse</a> (schedules, play-by-play,
 FTN charting) via the nflreadpy Python package. Deserve-to-win method and weights:
 <a href="{METER['url']}">nfl_simulator</a> by dgrifka. Analysis, charts and page are reproduced by <code>analysis.py</code>.

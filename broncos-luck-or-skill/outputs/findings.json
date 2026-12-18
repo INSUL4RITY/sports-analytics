@@ -85,7 +85,8 @@
       "slope": 0.7799739020978981,
       "r2": 0.18557133012102633,
       "n": 480,
-      "games": 4060
+      "team_games": 4060,
+      "games": 2030
     }
   },
   "pyth_check": {
@@ -436,67 +437,72 @@
     ],
     "epa_resid_sd": 1.5302956910732137,
     "epa_p_actual": 0.05343685074398419,
-    "sim_mean": 11.63255,
+    "sim_mean": 11.6517,
     "sim_80": [
       9.0,
       14.0
     ],
-    "sim_p_actual": 0.1455,
+    "sim_p_actual": 0.1472,
     "sim_dist": {
-      "5": 0.00035,
-      "6": 0.0018,
-      "7": 0.0083,
-      "8": 0.0298,
-      "9": 0.0745,
-      "10": 0.1421,
-      "11": 0.20525,
-      "12": 0.21995,
-      "13": 0.17245,
-      "14": 0.09965,
-      "15": 0.0367,
-      "16": 0.00815,
-      "17": 0.001
+      "5": 0.0003,
+      "6": 0.00175,
+      "7": 0.0079,
+      "8": 0.0289,
+      "9": 0.0731,
+      "10": 0.1406,
+      "11": 0.2053,
+      "12": 0.22125,
+      "13": 0.1737,
+      "14": 0.10055,
+      "15": 0.03725,
+      "16": 0.00835,
+      "17": 0.00105
     }
   },
   "margin_model": {
-    "home": 2.009306819715981,
-    "slope": 50.06771343150707,
-    "sd": 12.033216961506554,
-    "n": 3903
+    "home": 2.016834965759574,
+    "slope": 50.017361524751344,
+    "sd": 12.034239923144547,
+    "n": 3903,
+    "n_neutral": 53
   },
   "close_game_models": {
     "n_games": 1887,
+    "n_neutral": 28,
     "A": {
-      "log_loss": 0.6617660665711814,
+      "log_loss": 0.661812659792267,
       "coefs": {
-        "site": 0.07189115339622101,
-        "d_net": 3.751411929075017
+        "site": 0.14389720070045406,
+        "d_net": 3.7471973945174706
       },
-      "den_exp_wins": 8.286612454656533,
-      "den_rate": 0.6374317272812717,
-      "p_at_least_actual": 0.08936146448822344
+      "max_symmetry_gap": 2.220446049250313e-16,
+      "den_exp_wins": 8.047456412475613,
+      "den_rate": 0.6190351086519702,
+      "p_at_least_actual": 0.06813900942397272
     },
     "B": {
-      "log_loss": 0.6869813704808636,
+      "log_loss": 0.6869512105903545,
       "coefs": {
-        "site": 0.05315302256749908,
-        "d_prev": 1.5003844661937427
+        "site": 0.10850410653031578,
+        "d_prev": 1.5009581262221703
       },
-      "den_exp_wins": 7.157555815460896,
-      "den_rate": 0.550581216573915,
-      "p_at_least_actual": 0.026552603860660436
+      "max_symmetry_gap": 2.220446049250313e-16,
+      "den_exp_wins": 6.971814290843955,
+      "den_rate": 0.5362934069879965,
+      "p_at_least_actual": 0.020696648189639323
     },
     "C": {
-      "log_loss": 0.6870386328430361,
+      "log_loss": 0.6869993568175151,
       "coefs": {
-        "site": 0.053520157627876166,
-        "d_prev": 1.3333461964219715,
-        "d_qb": 0.33032608198724017,
-        "d_q4d": -0.28582351987306787
+        "site": 0.10922687577810677,
+        "d_prev": 1.3356504477935474,
+        "d_qb": 0.32989671283861416,
+        "d_q4d": -0.2856713729708329
       },
-      "den_exp_wins": 6.996545140687395,
-      "den_rate": 0.5381957800528766,
-      "p_at_least_actual": 0.02130319257485463
+      "max_symmetry_gap": 2.220446049250313e-16,
+      "den_exp_wins": 6.810544917073618,
+      "den_rate": 0.5238880705441245,
+      "p_at_least_actual": 0.01640472040776588
     },
     "coin_log_loss": 0.6931471805599453,
     "den_games": 13
@@ -604,7 +610,7 @@
     {
       "confidence": "Moderate",
       "finding": "Denver's fourth-quarter success was less repeatable than its overall efficiency.",
-      "evidence": "Across teams, 4th-quarter defence repeats at r = 0.13 and QB late & close at r = 0.16, against 0.41 for efficiency. Adding last season's late-game numbers to a close-game model did not improve its out-of-sample predictions (log loss 0.68704 with them vs 0.68698 without; lower is better)."
+      "evidence": "Across teams, 4th-quarter defence repeats at r = 0.13 and QB late & close at r = 0.16, against 0.41 for efficiency. Adding last season's late-game numbers to a close-game model did not improve its predictions in a look-back test (log loss 0.68700 with them vs 0.68695 without; lower is better)."
     },
     {
       "confidence": "Moderate",
@@ -652,7 +658,14 @@
       "6": 6,
       "7": 6,
       "8": 7
-    }
+    },
+    "reachable": {
+      "4": 4,
+      "5": 5
+    },
+    "close_games_needed": 3,
+    "league_one_score_share": 0.5201127337945171,
+    "p_enough_games": 0.34325912077947524
   },
   "comeback_baseline": {
     "share_trailed_q4": 0.44598612487611494,

@@ -92,6 +92,36 @@ p_close = i2 + s2 * den.net
 check("expected one-score win rate", p_close, F["binomial"]["p_hat"], 0.0005)
 check("P(11+ of 13) at that rate", tail(11, 13, p_close), F["binomial"]["expected"], 0.0005)
 
+# ---- One-score games are counted once per game, not once per team
+cl_fit = g[g.close & g.season.between(2010, 2024)]
+check("one-score games 2010-24, each counted once", cl_fit.game_id.nunique(), F["models"]["epa_os_model"]["games"])
+check("the same games as team appearances (double)", len(cl_fit), F["models"]["epa_os_model"]["team_games"])
+
+# ---- Close-game model A, rebuilt here: home +1, away -1, neutral 0, no separate intercept
+from sklearn.linear_model import LogisticRegression  # noqa: E402
+
+site = np.where(reg.location == "Neutral", 0.0, 1.0)
+hm = pd.DataFrame({"game_id": reg.game_id, "season": reg.season, "team": reg.home_team, "opp": reg.away_team,
+                   "site": site, "margin": reg.home_score - reg.away_score, "listed_home": True})
+aw = hm.assign(team=hm.opp, opp=hm.team, site=-hm.site, margin=-hm.margin, listed_home=False)
+sides = pd.concat([hm, aw], ignore_index=True)
+sides = sides.merge(net, on=["team", "season"]).merge(
+    net.rename(columns={"team": "opp", "net": "opp_net"}), on=["opp", "season"])
+sides["d_net"] = sides.net - sides.opp_net
+sides = sides[sides.margin.abs().between(1, 8)]           # one-score games, no ties
+train = sides[sides.season.between(2011, 2024) & sides.listed_home]   # one row per game
+model_a = LogisticRegression(C=1e6, max_iter=1000, fit_intercept=False).fit(
+    train[["site", "d_net"]], (train.margin > 0).astype(int))
+d_games = sides[(sides.season == 2025) & ((sides.team == "DEN") | (sides.opp == "DEN"))].copy()
+d_games["p"] = model_a.predict_proba(d_games[["site", "d_net"]])[:, 1]
+cg_f = F["close_game_models"]
+check("close-game model A: games fitted on", len(train), cg_f["n_games"])
+check("close-game model A: Denver's expected close wins", d_games[d_games.team == "DEN"].p.sum(),
+      cg_f["A"]["den_exp_wins"], 0.005)
+check("home/away symmetry: worst gap from 100% in a game", (d_games.groupby("game_id").p.sum() - 1).abs().max(),
+      0.0, 1e-9)
+check("home/away symmetry reported by analysis.py", max(cg_f[k]["max_symmetry_gap"] for k in "ABC"), 0.0, 1e-9)
+
 # ---- Rolling forecasts: each season predicted from earlier seasons only
 gaps = []
 for y in range(2015, 2026):
