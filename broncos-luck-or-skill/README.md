@@ -213,7 +213,7 @@ Across the 11 close wins: Q4/OT defence **+26.1**, Q4/OT offence **+21.6**, Q1â€
 
 4th downs: across all 13 one-score games Denver went for it 16 times and converted 9. Together those attempts changed Denver's win probability by +43 points (about 0.4 wins), so going for it was a modest plus.
 
-*How to read the chart:* each row is one game. Coloured pieces to the right of zero helped Denver and pieces to the left hurt them. The black dot is the net.
+*How to read the chart:* each row is one game. Coloured pieces to the right of zero helped Denver and pieces to the left hurt them. The white dot is the net.
 
 ![Stacked bar chart of EPA by phase for each close game](figures/4_what_decided_each_close_game.png)
 

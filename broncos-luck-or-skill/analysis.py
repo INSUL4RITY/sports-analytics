@@ -1255,9 +1255,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt                         # noqa: E402
 from matplotlib.patches import Rectangle                # noqa: E402
 
-ORANGE, BLUE, NAVY = "#FB4F14", "#2f5ea8", "#002244"   # Broncos orange; Broncos blue lifted for charts
+# Dark theme shared with the Insularity forecast site and the team analytics page: charts sit on the card surface
+# (#141a25) over the page background (#0b0f17). Broncos orange is kept for Denver; blue is the site's series blue.
+ORANGE, BLUE, HEAD = "#FB4F14", "#3987e5", "#e8ecf3"   # HEAD = chart titles and reference lines
 YELLOW, AQUA = "#eda100", "#1baf7a"                     # checked for colour-blind separation with the two above
-GRAY, GRID, INK, MUTED, SURFACE = "#b4b3ad", "#e6e5e0", "#1d1d1b", "#5f5e5a", "#ffffff"
+GRAY, GRID, INK, MUTED, SURFACE = "#8a94a6", "#283142", "#e8ecf3", "#aab3c3", "#141a25"
+PANEL = "#1b2230"                                       # raised tiles and shaded bands inside a chart
 BUCKET_COLORS = dict(zip(BUCKETS, [YELLOW, AQUA, ORANGE, BLUE, GRAY]))
 
 # Every chart is drawn twice: a desktop version (1400px wide) and a phone version (~800px wide,
@@ -1301,7 +1304,7 @@ def frame(plot_h: float, title: str, subtitle: str, nrows=1, ncols=1, **kw):
     h = head + plot_h + foot
     fig, axes = plt.subplots(nrows, ncols, figsize=(L["width"], h), squeeze=False, **kw)
     fig.subplots_adjust(top=1 - head / h, bottom=foot / h, left=0.08, right=0.96)
-    fig.text(0.03, 1 - 0.15 / h, t, fontsize=L["title_fs"], fontweight="bold", color=NAVY, va="top",
+    fig.text(0.03, 1 - 0.15 / h, t, fontsize=L["title_fs"], fontweight="bold", color=HEAD, va="top",
              linespacing=1.15)
     fig.text(0.03, 1 - (0.25 + th * tl) / h, s, fontsize=10.5, color=MUTED, va="top", linespacing=1.3)
     fig.text(0.03, 0.12 / h, "Data: nflverse (nflreadpy)", fontsize=fs(9), color=MUTED)
@@ -1446,7 +1449,7 @@ def chart_decided(games: pd.DataFrame, bk: pd.DataFrame, q4: float, lost: float)
     fig, ax = frame(6.6, f"Fourth quarters won the close wins (+{q4:.0f} EPA); turnovers and kicks "
                          f"cost Denver {abs(lost):.0f}",
                     "Denver's expected points added (EPA) in each one-score game, split into five parts that "
-                    "add up to the net (black dot). Right of zero helped Denver.")
+                    "add up to the net (white dot). Right of zero helped Denver.")
     ax = ax[0, 0]
     y = np.arange(len(b))
     for sign in (1, -1):
@@ -1549,7 +1552,7 @@ def chart_verdict(verdict: str, skill: list[str], luck: list[str]):
     h = head + body + 0.5
     fig = plt.figure(figsize=(L["width"], h))
     fig.text(0.04, 1 - 0.25 / h, "VERDICT", fontsize=11, color=MUTED, va="top", fontweight="bold")
-    fig.text(0.04, 1 - 0.55 / h, vt, fontsize=vfs, fontweight="bold", color=NAVY, va="top", linespacing=1.2)
+    fig.text(0.04, 1 - 0.55 / h, vt, fontsize=vfs, fontweight="bold", color=HEAD, va="top", linespacing=1.2)
     fig.text(0.04, 1 - (head - 0.55) / h, note, fontsize=fs(10), color=MUTED, va="bottom", style="italic")
     top = 1 - head / h
     for k, ((title, color), items) in enumerate(zip(VERDICT_COLS, (skill, luck))):
@@ -1682,8 +1685,8 @@ def chart_trajectory(traj: pd.DataFrame, seasons: pd.DataFrame):
         col = np.where(~close, GRAY, np.where(d.result == "W", ORANGE, BLUE))
         ax.scatter(x, d.den_net_epa, s=np.where(close, 46 if L["phone"] else 60, 22), color=col,
                    edgecolor=SURFACE, linewidth=1, zorder=3)
-        ax.plot(x, d.rolling5, color=NAVY, lw=2.2, zorder=4)
-        ax.hlines(sn.loc[y, "net_epa"], x[0] - 0.4, x[-1] + 0.4, color=NAVY, lw=1.2, ls=(0, (3, 2)), zorder=2)
+        ax.plot(x, d.rolling5, color=HEAD, lw=2.2, zorder=4)
+        ax.hlines(sn.loc[y, "net_epa"], x[0] - 0.4, x[-1] + 0.4, color=HEAD, lw=1.2, ls=(0, (3, 2)), zorder=2)
         lab = f"{y}{' (so far)' if y == LIVE else ''}\n{sn.loc[y, 'record']}, close {sn.loc[y, 'os_record']}"
         if L["phone"]:
             lab = f"{y}\n{sn.loc[y, 'record']}\nclose {sn.loc[y, 'os_record']}"
@@ -1717,12 +1720,12 @@ def chart_card(verdict: str, tiles: list[tuple[str, str]]):
     fig = plt.figure(figsize=(6.0, 3.15))
     fig.patches.append(Rectangle((0, 0.965), 1, 0.035, color=ORANGE, transform=fig.transFigure))
     fig.text(0.05, 0.89, "BRONCOS 2025: LUCK OR SKILL?", fontsize=10, color=ORANGE, fontweight="bold", va="top")
-    fig.text(0.05, 0.80, textwrap.fill(verdict, 52), fontsize=12.5, color=NAVY, fontweight="bold", va="top",
+    fig.text(0.05, 0.80, textwrap.fill(verdict, 52), fontsize=12.5, color=HEAD, fontweight="bold", va="top",
              linespacing=1.2)
     for k, (v, lab) in enumerate(tiles):
         x = 0.05 + k * 0.31
-        fig.patches.append(Rectangle((x, 0.13), 0.28, 0.27, color="#f6f5f2", transform=fig.transFigure))
-        fig.text(x + 0.02, 0.36, v, fontsize=15, color=NAVY, fontweight="bold", va="top")
+        fig.patches.append(Rectangle((x, 0.13), 0.28, 0.27, color=PANEL, transform=fig.transFigure))
+        fig.text(x + 0.02, 0.36, v, fontsize=15, color=HEAD, fontweight="bold", va="top")
         fig.text(x + 0.02, 0.235, textwrap.fill(lab, 24), fontsize=7.5, color=MUTED, va="top", linespacing=1.2)
     fig.text(0.05, 0.045, f"Analysis by {AUTHOR} · Data: nflverse · Python", fontsize=7, color=MUTED)
     FIG.mkdir(exist_ok=True)
@@ -2269,7 +2272,7 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         + (", so going for it was a modest plus." if go.den_wpa_pts.sum() > 20 else
            (", so it cost them." if go.den_wpa_pts.sum() < -20 else ", so it was not a big factor either way.")),
         "*How to read the chart:* each row is one game. Coloured pieces to the right of zero helped Denver and "
-        "pieces to the left hurt them. The black dot is the net.",
+        "pieces to the left hurt them. The white dot is the net.",
     ], img=("4_what_decided_each_close_game.png", "Stacked bar chart of EPA by phase for each close game")))
 
     by_type = luck["den_luck_by_type_2025"]
@@ -2948,8 +2951,8 @@ def write_readme(S, F, method: str):
 
 
 PAGE_CSS = """
-:root{--bg:#ffffff;--ink:#1d1d1b;--muted:#5f5e5a;--navy:#002244;--orange:#FB4F14;--blue:#2f5ea8;
---line:#e6e5e0;--soft:#f6f5f2;color-scheme:light}
+:root{--bg:#0b0f17;--ink:#e8ecf3;--muted:#aab3c3;--navy:#e8ecf3;--orange:#FB4F14;--blue:#79aefc;
+--line:#283142;--line-strong:#3b4760;--soft:#141a25;--soft-2:#1b2230;--good:#3fbf6a;color-scheme:dark}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,
@@ -2962,9 +2965,9 @@ p{margin:0 0 14px}
 .lede{font-size:19px;color:var(--ink)}
 .byline{color:var(--muted);font-size:14px;margin-bottom:18px}
 .byline strong{color:var(--ink)}
-.brief{border:1px solid var(--line);border-top:4px solid var(--navy);border-radius:0 0 10px 10px;padding:14px 16px;
-margin:0 0 22px}
-.brief-h{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--navy);margin:0 0 10px}
+.brief{background:var(--soft);border:1px solid var(--line);border-top:4px solid var(--blue);
+border-radius:0 0 10px 10px;padding:14px 16px;margin:0 0 22px}
+.brief-h{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--blue);margin:0 0 10px}
 .brief dl{margin:0;display:grid;grid-template-columns:1fr;gap:2px 16px;font-size:15.5px;line-height:1.5}
 .brief dt{font-weight:700;color:var(--navy);margin-top:8px}
 .brief dt:first-child{margin-top:0}
@@ -2972,7 +2975,7 @@ margin:0 0 22px}
 @media(min-width:640px){.brief dl{grid-template-columns:150px 1fr;gap:10px 16px}.brief dt{margin-top:0}}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:22px 0}
 @media(min-width:640px){.tiles{grid-template-columns:repeat(4,1fr)}}
-.tile{background:var(--soft);border-radius:10px;padding:12px 14px}
+.tile{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .tile .v{font-size:28px;font-weight:700;color:var(--navy);line-height:1.1}
 .tile .l{font-size:13px;color:var(--muted);line-height:1.35;margin-top:4px}
 .verdict{border-left:4px solid var(--orange);background:var(--soft);padding:14px 16px;border-radius:0 10px 10px 0;
@@ -2981,22 +2984,24 @@ figure{margin:18px 0 22px}
 figure a{display:block}
 figure img{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px}
 figcaption{font-size:13px;color:var(--muted);margin-top:6px}
-.note{font-size:15.5px;background:var(--soft);border-radius:10px;padding:12px 14px}
-.note.live{background:#fff;border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:0 10px 10px 0}
-.toc{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:20px 0 8px}
+.note{font-size:15.5px;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.note.live{border-left:4px solid var(--blue);border-radius:0 10px 10px 0}
+.toc{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:20px 0 8px}
 .toc-h{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
 .toc ul{list-style:none;padding:0;margin:0;font-size:15px;line-height:1.45}
 .toc li{margin:0 0 4px}
 @media(min-width:700px){.toc ul{columns:2;column-gap:28px}.toc li{break-inside:avoid}}
 section{scroll-margin-top:12px}
-.tbl{overflow-x:auto;margin:10px 0 22px;-webkit-overflow-scrolling:touch}
+.tbl{overflow-x:auto;margin:10px 0 22px;-webkit-overflow-scrolling:touch;background:var(--soft);
+border:1px solid var(--line);border-radius:8px}
+.tbl tr:last-child td{border-bottom:0}
 table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
-th{color:var(--muted);font-weight:600;font-size:12.5px}
+th{color:var(--muted);font-weight:600;font-size:12.5px;background:var(--soft-2)}
 td.num,th.num{text-align:right}
 td:first-child,th:first-child{white-space:normal;min-width:10em}
-.score{border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:0 10px 10px 0;padding:12px 14px;margin:12px 0}
-.score.high{border-left-color:var(--navy)}
+.score{background:var(--soft);border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:0 10px 10px 0;padding:12px 14px;margin:12px 0}
+.score.high{border-left-color:var(--good)}
 .score.still{border-left-color:var(--orange)}
 .score .badge{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;
 color:var(--muted);margin-bottom:4px}
@@ -3016,10 +3021,10 @@ background:rgba(12,14,18,.94);overflow:hidden}
 dialog.lightbox::backdrop{background:rgba(0,0,0,.6)}
 .lb-inner{height:100%;overflow:auto;display:flex;justify-content:center;align-items:flex-start;
 padding:60px 12px 24px;-webkit-overflow-scrolling:touch}
-.lb-inner img{width:100%;max-width:1100px;height:auto;border-radius:8px;background:#fff;cursor:default}
+.lb-inner img{width:100%;max-width:1100px;height:auto;border-radius:8px;background:var(--soft);cursor:default}
 @media(min-width:700px){.lb-inner{padding:64px 7vw 40px}}
-.lb-close{position:fixed;top:10px;right:12px;width:44px;height:44px;border:0;border-radius:22px;background:#fff;
-color:var(--navy);font-size:28px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+.lb-close{position:fixed;top:10px;right:12px;width:44px;height:44px;border:1px solid var(--line-strong);border-radius:22px;background:var(--soft-2);
+color:var(--ink);font-size:28px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .lb-hint{position:fixed;top:20px;left:16px;right:70px;margin:0;color:#fff;font-size:13px;opacity:.85}
 """
 
@@ -3232,6 +3237,7 @@ def write_page(S, F, den, binom, method: str):
 <title>{title}</title>
 <meta name="description" content="{desc}">
 <meta name="author" content="{AUTHOR}">
+<meta name="theme-color" content="#0b0f17">
 <meta property="article:author" content="{AUTHOR}">
 <link rel="canonical" href="{PAGE_URL}">
 <meta property="og:type" content="article">
