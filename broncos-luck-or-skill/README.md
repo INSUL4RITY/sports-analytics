@@ -593,6 +593,7 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt   # macOS/Linux: .venv/bin/python
 .venv/Scripts/python analysis.py                           # --refresh re-downloads; --cached never downloads
 .venv/Scripts/python verify.py                             # independent check of the headline figures
+.venv/Scripts/python -m unittest discover -s tests         # data-manifest tests (no downloads, under a second)
 ```
 
 Each release records the exact input files it was built from (SHA-256, row count and save time of every file, plus

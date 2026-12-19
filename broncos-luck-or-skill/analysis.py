@@ -118,10 +118,17 @@ PBP_COLS = [
 # ---------------------------------------------------------------------------
 DOWNLOAD_LOG = "_downloads.json"   # in data/raw/: when each file was fetched (kept from 19 Dec 2026 onward)
 UTC = "%Y-%m-%dT%H:%M:%SZ"
+LOADED: set[str] = set()           # every raw file this run has read or downloaded
+MANIFEST_BUILT = False             # once True, loading another input is an error (it would be missing from,
+                                   # or newer than, the manifest that describes this release)
 
 
 def cached(name: str, loader, refresh: bool, max_age_hours: float | None = None) -> pd.DataFrame:
     path = RAW / f"{name}.parquet"
+    if MANIFEST_BUILT:
+        raise RuntimeError(f"data/raw/{path.name} was requested after the data manifest was written. "
+                           "Load every input before calling data_manifest().")
+    LOADED.add(path.name)
     if CACHED_ONLY:   # never download: a missing file is an error, not a reason to fetch newer data
         if not path.exists():
             raise SystemExit(f"--cached: data/raw/{path.name} is missing, so the saved data set is incomplete. "
@@ -145,13 +152,18 @@ def cached(name: str, loader, refresh: bool, max_age_hours: float | None = None)
 def data_manifest() -> dict:
     """What a release was built from: each raw file's SHA-256, row count and save time, and the package versions.
 
+    Lists the files this run loaded, as they are on disk now, so call it after every input has been loaded.
+    From then on cached() refuses to load anything else, so the manifest can't go out of date within a run.
+
     "saved" is the file's last-write time on disk, which for these cache files is when they were downloaded;
     "downloaded" is the time logged at the download itself (empty for files fetched before the log existed)."""
     import pyarrow.parquet as pq
+    global MANIFEST_BUILT
+    MANIFEST_BUILT = True
     log_path = RAW / DOWNLOAD_LOG
     log = json.loads(log_path.read_text()) if log_path.exists() else {}
     files = []
-    for path in sorted(RAW.glob("*.parquet")):
+    for path in sorted(RAW / name for name in LOADED):
         h = hashlib.sha256()
         with path.open("rb") as fh:
             for chunk in iter(lambda: fh.read(1 << 20), b""):
@@ -2097,6 +2109,7 @@ def main():
     po_tab = po_full.assign(net_pp=po_full.game_id.map(po_net), luck=po_full.game_id.map(po_luck),
                             opp_rank=po_full.opp.map(erank["rank"]))
     po_tab["round"] = po_tab.week.map({19: "Wild card", 20: "Divisional", 21: "AFC Championship", 22: "Super Bowl"})
+    po_qb = playoff_qb_notes(sched, po_tab, args.refresh)   # reads the injury file, so it runs before the manifest
     reg_q4 = float((bk["Q4/OT offence"] + bk["Q4/OT defence"]).mean())   # per regular-season close game
     s24 = seasons[seasons.season == 2024].iloc[0]
     traj = trajectory_games(tg, pbp, epa, (2024, SEASON, LIVE))
@@ -2244,7 +2257,8 @@ def main():
     F["scale"] = {"games": int(sched.home_score.notna().sum()), "plays": int(pbp.posteam.notna().sum())}
     F["late_game_benchmark"] = late
     F["model_a_leave_out"] = loo
-    # The exact inputs behind this release, saved next to the outputs
+    # The exact inputs behind this release, saved next to the outputs. Every input is loaded by this point
+    # (schedules, play-by-play, FTN charting, the deserve-to-win plays and the injury report).
     man = data_manifest()
     man_dir = OUT / "manifests"
     man_dir.mkdir(exist_ok=True)
@@ -2254,7 +2268,7 @@ def main():
                           "rows": int(sum(f["rows"] for f in man["files"]))}
     R = {"live": live_x, "log": log, "traj": traj, "cb": cb, "dtw": dtw, "meter": meter, "prof": prof, "wr": wr, "mm": mm, "cgm": cgm, "near": near, "ms": ms, "rb": rb, "y2y": y2y,
          "po": po_tab, "po_bk": po_bk, "reg_q4": reg_q4, "scorecard": scorecard, "prereg": prereg, "late": late, "loo": loo,
-         "po_qb": playoff_qb_notes(sched, po_tab, args.refresh)}
+         "po_qb": po_qb}
     (OUT / "findings.json").write_text(json.dumps(F, indent=2, default=float))
 
     S = build_sections(F, den, games_out, sig, seasons, hs, binom, luck, luck26, span, live_p, lv, verdict,

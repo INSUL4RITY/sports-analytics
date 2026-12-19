@@ -172,6 +172,14 @@ def sha256(path: Path) -> str:
 
 check("input files that differ from the release manifest",
       sum(not (RAW / f["file"]).exists() or sha256(RAW / f["file"]) != f["sha256"] for f in man["files"]), 0)
+check("input files whose row count differs from the manifest",
+      sum(not (RAW / f["file"]).exists() or len(pd.read_parquet(RAW / f["file"], columns=[])) != f["rows"]
+          for f in man["files"]), 0)
+# Every file the analysis reads: schedules, play-by-play and deserve-to-win plays per season, FTN charting,
+# and the 2025 injury report. None may be missing from the manifest.
+needed = ({"schedules.parquet", "injuries_2025.parquet", "meter_2025.parquet", "meter_2026.parquet"}
+          | {f"pbp_{y}.parquet" for y in range(2010, 2027)} | {f"ftn_{y}.parquet" for y in range(2022, 2027)})
+check("inputs the analysis reads that the manifest leaves out", len(needed - {f["file"] for f in man["files"]}), 0)
 
 # ---- Rolling forecasts: each season predicted from earlier seasons only
 gaps = []
