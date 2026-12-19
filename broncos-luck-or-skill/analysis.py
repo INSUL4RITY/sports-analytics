@@ -6,11 +6,13 @@ public nflverse data (via the nflreadpy package).
     python analysis.py            # uses cached data in data/raw/ when present
     python analysis.py --refresh  # re-downloads everything
     python analysis.py --cached   # never downloads: rebuilds from the files already saved (used for corrections,
-                                  # so a changed number comes from the fix and not from newer data)
+                                  # so a changed number comes from the fix and not from newer data). Stops with
+                                  # an error if a saved file is missing; cannot be combined with --refresh.
 
 Outputs:
     outputs/*.csv                         tables behind every finding
     outputs/findings.json                 every headline number
+    outputs/manifests/*.json              the exact input files behind each release (SHA-256, rows, save times)
     figures/*.png                         charts (also copied to the web page)
     README.md (findings section)          rewritten between FINDINGS markers
     ../docs/broncos-luck-or-skill/        the GitHub Pages web page
@@ -19,10 +21,13 @@ Outputs:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import platform
 import shutil
 import time
 import zlib
+from importlib import metadata
 from math import comb
 from pathlib import Path
 
@@ -73,6 +78,12 @@ CORRECTION = {
     "sim_mean": ("11.6", "11.7"), "sim_p14": ("14.5%", "14.7%"),
     "os_games": ("4,060", "2,030"),
 }
+# A second outside review (19 Dec 2026) changed wording and added checks; no published figure changed.
+REVISION = {
+    "date": "19 Dec 2026",
+    "verdict_before": ("A good team that won more close games than it can expect to repeat: about 11 wins of "
+                       "quality, plus about 3 from late-game results that history says don't carry over."),
+}
 ONE_SCORE = 8                    # a one-score game is decided by 8 points or fewer
 PYTH_EXP = 2.37                  # standard NFL Pythagorean exponent
 HIST_FIRST = 2002                # first season of the 32-team era
@@ -105,17 +116,53 @@ PBP_COLS = [
 # ---------------------------------------------------------------------------
 # Data loading (cached as slim parquet files in data/raw/, which git ignores)
 # ---------------------------------------------------------------------------
+DOWNLOAD_LOG = "_downloads.json"   # in data/raw/: when each file was fetched (kept from 19 Dec 2026 onward)
+UTC = "%Y-%m-%dT%H:%M:%SZ"
+
+
 def cached(name: str, loader, refresh: bool, max_age_hours: float | None = None) -> pd.DataFrame:
     path = RAW / f"{name}.parquet"
+    if CACHED_ONLY:   # never download: a missing file is an error, not a reason to fetch newer data
+        if not path.exists():
+            raise SystemExit(f"--cached: data/raw/{path.name} is missing, so the saved data set is incomplete. "
+                             "Nothing was downloaded. Run without --cached to fetch it.")
+        return pd.read_parquet(path)
     fresh = path.exists() and (
         max_age_hours is None or time.time() - path.stat().st_mtime < max_age_hours * 3600
     )
-    if path.exists() and (CACHED_ONLY or (fresh and not refresh)):
+    if fresh and not refresh:
         return pd.read_parquet(path)
     df = loader()
     RAW.mkdir(parents=True, exist_ok=True)
     df.to_parquet(path, index=False)
+    log_path = RAW / DOWNLOAD_LOG
+    log = json.loads(log_path.read_text()) if log_path.exists() else {}
+    log[path.name] = time.strftime(UTC, time.gmtime())
+    log_path.write_text(json.dumps(log, indent=1, sort_keys=True))
     return df
+
+
+def data_manifest() -> dict:
+    """What a release was built from: each raw file's SHA-256, row count and save time, and the package versions.
+
+    "saved" is the file's last-write time on disk, which for these cache files is when they were downloaded;
+    "downloaded" is the time logged at the download itself (empty for files fetched before the log existed)."""
+    import pyarrow.parquet as pq
+    log_path = RAW / DOWNLOAD_LOG
+    log = json.loads(log_path.read_text()) if log_path.exists() else {}
+    files = []
+    for path in sorted(RAW.glob("*.parquet")):
+        h = hashlib.sha256()
+        with path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        files.append({"file": path.name, "rows": int(pq.ParquetFile(path).metadata.num_rows),
+                      "bytes": path.stat().st_size, "sha256": h.hexdigest(),
+                      "saved": time.strftime(UTC, time.gmtime(path.stat().st_mtime)),
+                      "downloaded": log.get(path.name)})
+    reqs = [ln.split("==")[0].strip() for ln in (ROOT / "requirements.txt").read_text().splitlines()
+            if ln.strip() and not ln.startswith("#")]
+    return {"python": platform.python_version(), "packages": {r: metadata.version(r) for r in reqs}, "files": files}
 
 
 def load_all(refresh: bool):
@@ -130,6 +177,9 @@ def load_all(refresh: bool):
         load = lambda s=s: nfl.load_pbp(s).to_pandas()[PBP_COLS]   # noqa: E731
         df = cached(f"pbp_{s}", load, refresh, live_age if s == LIVE else None)
         if not set(PBP_COLS) <= set(df.columns):   # cache made before a column was added
+            if CACHED_ONLY:
+                raise SystemExit(f"--cached: data/raw/pbp_{s}.parquet lacks columns this version needs "
+                                 f"({', '.join(sorted(set(PBP_COLS) - set(df.columns)))}). Nothing was downloaded.")
             df = cached(f"pbp_{s}", load, True)
         pbp.append(df)
         print(f"  play-by-play {s} loaded", end="\r")
@@ -1105,6 +1155,83 @@ def close_game_models(tg: pd.DataFrame, epa: pd.DataFrame, sm: pd.DataFrame, gam
     return res
 
 
+def model_a_leave_out(tg: pd.DataFrame, pbp: pd.DataFrame, games: pd.DataFrame, cgm: dict) -> dict:
+    """Model A again, with each game removed from both teams' season efficiency before it is predicted.
+
+    Model A's inputs are full-season figures, so each game helps to predict itself. Two checks: (1) remove each of
+    Denver's close games from both teams' averages and keep the fitted model; (2) do the same for every game the
+    model is fitted on, and refit. Both still use later games in the same season, so this stays a look-back."""
+    from sklearn.linear_model import LogisticRegression
+    sc = scrimmage(pbp[pbp.season_type == "REG"])
+    per = []
+    for col, lab in (("posteam", "off"), ("defteam", "def")):
+        x = sc.groupby(["game_id", col]).epa.agg(["sum", "size"]).reset_index()
+        x.columns = ["game_id", "team", f"{lab}_s", f"{lab}_n"]
+        per.append(x)
+    pg = per[0].merge(per[1], on=["game_id", "team"]).merge(tg[["game_id", "team", "season"]], on=["game_id", "team"])
+    tot = pg.groupby(["season", "team"])[["off_s", "off_n", "def_s", "def_n"]].transform("sum")
+    pg["net_full"] = tot.off_s / tot.off_n - tot.def_s / tot.def_n
+    pg["net_x"] = ((tot.off_s - pg.off_s) / (tot.off_n - pg.off_n)
+                   - (tot.def_s - pg.def_s) / (tot.def_n - pg.def_n))          # season average without this game
+    cl = tg[(tg.game_type == "REG") & tg.one_score & (tg.margin != 0) & tg.season.between(PBP_FIRST + 1, SEASON)]
+    feats = pg[["game_id", "team", "net_full", "net_x"]]
+    cl = cl.merge(feats, on=["game_id", "team"]).merge(
+        feats.rename(columns={"team": "opp", "net_full": "o_full", "net_x": "o_x"}), on=["game_id", "opp"])
+    cl["d_full"], cl["d_x"] = cl.net_full - cl.o_full, cl.net_x - cl.o_x
+    tr = cl[cl.season.isin(FIT) & (cl.home == 1)]
+    den = cl[cl.game_id.isin(games.game_id) & (cl.team == TEAM)]
+    y = (tr.margin > 0).astype(int).values
+
+    def fit(col):
+        return LogisticRegression(C=1e6, max_iter=1000, fit_intercept=False).fit(tr[["site", col]].values, y)
+
+    m_full, m_x = fit("d_full"), fit("d_x")
+    full = float(m_full.predict_proba(den[["site", "d_full"]].values)[:, 1].sum())
+    assert len(tr) == cgm["n_games"] and abs(full - cgm["A"]["den_exp_wins"]) < 1e-6, "leave-out check: model A mismatch"
+    p_x = m_x.predict_proba(den[["site", "d_x"]].values)[:, 1]
+    return {"n_games": len(tr), "full": full,
+            "den_removed": float(m_full.predict_proba(den[["site", "d_x"]].values)[:, 1].sum()),
+            "all_removed_refit": float(p_x.sum()),
+            "p_at_least_actual": poisson_binomial_tail(int((den.win == 1).sum()), p_x),
+            "slope_full": float(m_full.coef_[0][1]), "slope_refit": float(m_x.coef_[0][1])}
+
+
+def late_game_benchmark(tg: pd.DataFrame, pbp: pd.DataFrame, bk: pd.DataFrame, games: pd.DataFrame) -> dict:
+    """Fourth-quarter and overtime EPA (offence plus defence) of the winning side in every one-score win.
+
+    Same rules as bucket_epa and the same data for every team: turnovers, kicks and special teams are left out.
+    These are games the team won, so the comparison shows how well they played late in them, not a lasting skill."""
+    p = pbp[pbp.epa.notna() & pbp.posteam.notna() & (pbp.season_type == "REG") & (pbp.qtr >= 4)]
+    st = (p.special_teams_play == 1) | p.play_type.isin(["field_goal", "extra_point", "punt", "kickoff"])
+    to = (p.interception == 1) | (p.fumble_lost == 1)
+    p = p[~st & ~to]
+    w = tg[(tg.game_type == "REG") & tg.one_score & (tg.margin > 0)
+           & tg.season.between(FIT.start, SEASON)][["game_id", "season", "team"]]
+    p = p[["game_id", "posteam", "epa"]].merge(w[["game_id", "team"]], on="game_id")
+    p["w_epa"] = np.where(p.posteam == p.team, p.epa, -p.epa)
+    g = w.merge(p.groupby("game_id").w_epa.sum().rename("late").reset_index(), on="game_id", how="left")
+    g["late"] = g.late.fillna(0.0)
+    hist = g[g.season.isin(FIT)]
+    den = g[(g.season == SEASON) & (g.team == TEAM)]
+    wins = games[games.result == "W"]
+    own = (bk["Q4/OT offence"] + bk["Q4/OT defence"]).loc[wins.game]          # the published per-game split
+    assert abs(own.sum() - den.late.sum()) < 0.01, "late-game benchmark doesn't match the per-game split"
+    by_team = hist.groupby(["season", "team"]).late.agg(["mean", "size"]).reset_index()
+    big = by_team[by_team["size"] >= 9].sort_values("mean", ascending=False)
+    top2 = own.nlargest(2)
+    low = own.idxmin()
+    others = bk.loc[low, ["Turnovers", "Special teams & kicks", "Q1–Q3 plays"]]
+    return {
+        "n_wins": len(hist), "league_mean": float(hist.late.mean()), "league_share_positive": float((hist.late > 0).mean()),
+        "den_n": len(own), "den_mean": float(own.mean()), "den_total": float(own.sum()),
+        "den_positive": int((own > 0).sum()), "top2_share": float(top2.sum() / own.sum()), "top2": list(top2.index),
+        "n_big": len(big), "big_above_den": int((big["mean"] >= own.mean()).sum()),
+        "big_best": {"team": big.iloc[0].team, "season": int(big.iloc[0].season), "mean": float(big.iloc[0]["mean"])},
+        "lowest": {"game": low, "late": float(own[low]), "other_bucket": others.idxmax(), "other_value": float(others.max())},
+        "by_game": {k: float(v) for k, v in own.items()},
+    }
+
+
 def matched_teams(ts: pd.DataFrame, epa: pd.DataFrame, k: int = 10):
     """The k team-seasons (2010-2024) most like Denver 2025 on efficiency, points and close-game record."""
     cols = ["net_epa", "pd_pg", "os_win_pct", "win_pct"]
@@ -1160,7 +1287,8 @@ def robustness(tg: pd.DataFrame, ts: pd.DataFrame, epa: pd.DataFrame, den: pd.Se
             "period": f"{lo}–{hi}", "r": float(np.corrcoef(w.os_win_pct, w.os_win_pct_n)[0, 1]), "n_pairs": len(w),
             "hot_n": len(hot), "hot_pct": float((hot.os_win_pct * hot.os_games).sum() / hot.os_games.sum()),
             "hot_pct_next": float((hot.os_win_pct_n * hot.os_games_n).sum() / hot.os_games_n.sum())})
-    # Rolling out-of-sample: predict each season's wins from efficiency using only earlier seasons
+    # Historical check: fit on earlier seasons only, then apply to each season's own full-season efficiency.
+    # The model settings are out of sample; the input is not, so this is not a preseason forecast.
     errs, gaps = [], []
     for s in range(2015, SEASON + 1):
         tr, te = m[m.season.between(PBP_FIRST, s - 1)], m[m.season == s]
@@ -1173,7 +1301,8 @@ def robustness(tg: pd.DataFrame, ts: pd.DataFrame, epa: pd.DataFrame, den: pd.Se
             den_pred = float(pred[te.team == TEAM].iloc[0])
     gaps = pd.concat(gaps)
     out["rolling"] = {"mae": float(pd.concat(errs).mean()), "den_pred": den_pred, "den_gap": float(den.wins - den_pred),
-                      "share_gap_ge": float((gaps >= den.wins - den_pred).mean()), "n": len(gaps)}
+                      "share_gap_ge": float((gaps >= den.wins - den_pred).mean()), "n": len(gaps),
+                      "n_gap_ge": int((gaps >= den.wins - den_pred).sum()), "n_mae": int(sum(len(e) for e in errs))}
     # Other ways to model expected wins from efficiency
     fit = m[m.season.isin(FIT)]
     cur = m[(m.team == TEAM) & (m.season == SEASON)]
@@ -1474,6 +1603,32 @@ def chart_decided(games: pd.DataFrame, bk: pd.DataFrame, q4: float, lost: float)
     save(fig, "4_what_decided_each_close_game")
 
 
+def chart_late(games: pd.DataFrame, bk: pd.DataFrame):
+    """Late-game EPA in each close win: the two Q4/OT buckets of the split above, added together."""
+    w = games[games.result == "W"]
+    order = w.game.tolist()[::-1]
+    res = w.set_index("game").loc[order]
+    v = (bk["Q4/OT offence"] + bk["Q4/OT defence"]).loc[order]
+    pos = int((v > 0).sum())
+    fig, ax = frame(5.0, f"Late play helped in {pos} of the {len(v)} close wins and hurt in the other {len(v) - pos}",
+                    "Denver's fourth-quarter and overtime EPA (offence plus defence) in each close win. "
+                    "Turnovers, kicks and special teams are counted separately.")
+    ax = ax[0, 0]
+    y = np.arange(len(v))
+    ax.barh(y, v, height=0.55, color=np.where(v >= 0, ORANGE, BLUE), edgecolor=SURFACE, linewidth=1.5)
+    pad = 0.02 * (v.max() - v.min())
+    for yi, val in zip(y, v):
+        ax.text(val + (pad if val >= 0 else -pad), yi, f"{val:+.1f}", va="center",
+                ha="left" if val >= 0 else "right", fontsize=fs(10), color=INK)
+    ax.axvline(0, color=MUTED, lw=1)
+    ax.set_yticks(y, [game_label(gm, r) for gm, r in res.iterrows()], fontsize=10.5)
+    ax.set_xlim(v.min() - (9 if L["phone"] else 5), v.max() + (9 if L["phone"] else 5))
+    ax.set_xlabel("Q4/OT EPA (≈ points)" if L["phone"] else "Fourth-quarter and overtime EPA for Denver (≈ points)")
+    ax.grid(axis="y", visible=False)
+    fig.subplots_adjust(left=0.42 if L["phone"] else 0.34)
+    save(fig, "12_late_epa_close_wins")
+
+
 def chart_luck(g: pd.DataFrame):
     order = g.game.tolist()[::-1]
     d = g.set_index("game").loc[order]
@@ -1625,7 +1780,7 @@ def chart_win_range(wr: dict):
     top = 100 * dist.max() + 6
     ax.annotate("", xy=(lo - 0.35, top), xytext=(hi + 0.35, top),
                 arrowprops=dict(arrowstyle="|-|", color=BLUE, lw=1.6, shrinkA=0, shrinkB=0))
-    ax.text((lo + hi) / 2, top + 1.2, f"Middle 80%: {lo:.0f}–{hi:.0f} wins", ha="center", va="bottom",
+    ax.text((lo + hi) / 2, top + 1.2, f"10th–90th percentile: {lo:.0f}–{hi:.0f} wins", ha="center", va="bottom",
             fontsize=fs(10), color=INK)
     ax.text(act + 0.45, 100 * dist.get(act, 0) + 1.5, f"Actual: {act}", ha="left", va="bottom", fontsize=fs(10.5),
             fontweight="bold", color=INK)
@@ -1759,11 +1914,13 @@ def md_table(df: pd.DataFrame) -> str:
     return head + "\n".join("| " + " | ".join(str(x) for x in r) + " |" for r in df.itertuples(index=False))
 
 
-def html_table(df: pd.DataFrame, num_from: int = 1) -> str:
+def html_table(df: pd.DataFrame, num_from: int = 1, label: str = "Table") -> str:
+    """A table in its own scroll frame. The frame is focusable and named so keyboard users can scroll it."""
     th = "".join(f"<th{' class=num' if i >= num_from else ''}>{c}</th>" for i, c in enumerate(df.columns))
     rows = "".join("<tr>" + "".join(f"<td{' class=num' if i >= num_from else ''}>{x}</td>"
                                     for i, x in enumerate(r)) + "</tr>" for r in df.itertuples(index=False))
-    return f'<div class="tbl"><table><thead><tr>{th}</tr></thead><tbody>{rows}</tbody></table></div>'
+    return (f'<div class="tbl" tabindex="0" role="region" aria-label="{_h.escape(label)}"><table><thead><tr>{th}</tr>'
+            f'</thead><tbody>{rows}</tbody></table></div>')
 
 
 # ---------------------------------------------------------------------------
@@ -1771,8 +1928,9 @@ def html_table(df: pd.DataFrame, num_from: int = 1) -> str:
 # ---------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--refresh", action="store_true", help="re-download all data")
-    ap.add_argument("--cached", action="store_true", help="never download; rebuild from the saved data files")
+    mode = ap.add_mutually_exclusive_group()   # one says "download everything", the other "download nothing"
+    mode.add_argument("--refresh", action="store_true", help="re-download all data")
+    mode.add_argument("--cached", action="store_true", help="never download; rebuild from the saved data files")
     args = ap.parse_args()
     global CACHED_ONLY
     CACHED_ONLY = args.cached
@@ -1845,6 +2003,13 @@ def main():
     chance, rates = chance_plays(pbp, ftn, fg, wp_model)
     g_luck, luck_by_season, luck, top_luck, all_luck = luck_tables(chance, games, tg)
     games = games.merge(g_luck[["game_id", "luck_total", "luck_adj_win_chance", "decided_by_luck"]], on="game_id")
+    # Plays that enter the luck measure under two headings (e.g. a 4th-down pass: conversion and interception)
+    dc = team_luck(chance, TEAM)
+    dc = dc[(dc.season_type == "REG") & dc.game_id.isin(games.game_id)]
+    per_play = dc.groupby(level=0).type.agg(lambda t: " + ".join(sorted(t)))
+    multi = per_play[dc.groupby(level=0).size() > 1]
+    luck["overlap_close_games"] = {"entries": len(dc), "plays": int(dc.index.nunique()), "overlaps": int(len(multi)),
+                                   "pairs": {k: int(v) for k, v in multi.value_counts().items()}}
 
     # 6. Denver across seasons + live check
     seasons = denver_seasons(m)
@@ -1889,7 +2054,10 @@ def main():
     last_week = int(live.week.max())   # Denver's latest game (a league week can still be in progress)
     played = sched[(sched.season == LIVE) & sched.home_score.notna()]
     last_game = pd.Timestamp(played.gameday.max())
-    pulled = pd.Timestamp((RAW / "schedules.parquet").stat().st_mtime, unit="s")
+    dl_log = json.loads((RAW / DOWNLOAD_LOG).read_text()) if (RAW / DOWNLOAD_LOG).exists() else {}
+    # When the schedule was downloaded: the logged time if there is one, else the file's save time
+    pulled = (pd.Timestamp(dl_log["schedules.parquet"]).tz_localize(None) if "schedules.parquet" in dl_log
+              else pd.Timestamp((RAW / "schedules.parquet").stat().st_mtime, unit="s"))
     cutoff = (f"{LIVE} games played up to {last_game:%d %b %Y} (Denver through week {last_week}"
               + (f", league through week {league_week}" if league_week < last_week else "")
               + f"); data pulled {pulled:%d %b %Y}")
@@ -1913,6 +2081,8 @@ def main():
     mm = fit_margin_model(tg, epa)
     wr = win_ranges(den, log, mm, models, m)
     cgm = close_game_models(tg, epa, sm, games)
+    loo = model_a_leave_out(tg, pbp, games, cgm)
+    late = late_game_benchmark(tg, pbp, bk, games)
     near, ms = matched_teams(ts, epa)
     rb = robustness(tg, ts, epa, den)
     games24, _, bk24, _ = close_games(tg, pbp, 2024)
@@ -1934,6 +2104,9 @@ def main():
     # Deserve-to-win cross-check (an independent method; see section 6b above)
     mplays = {y: load_meter_plays(y, args.refresh) for y in (SEASON, LIVE)}
     if not set(live.game_id) <= set(mplays[LIVE].game_id):   # cache older than the latest game
+        if CACHED_ONLY:
+            raise SystemExit(f"--cached: data/raw/meter_{LIVE}.parquet is older than the latest game in the "
+                             "saved schedule. Nothing was downloaded.")
         mplays[LIVE] = load_meter_plays(LIVE, True)
     dtw = pd.concat([denver_meter(mplays[y], tg, y) for y in (SEASON, LIVE)], ignore_index=True)
     ex = deserve_to_win(mplays[SEASON], METER["example"]["game_id"])
@@ -1943,9 +2116,10 @@ def main():
     scorecard = [
         ("High", f"Denver were a good team, but {den.wins:.0f} wins overstated their underlying level.",
          f"Points and efficiency both say about {(den.pyth_wins + den.epa_wins) / 2:.0f} wins; {N_SIMS:,} simulated seasons "
-         f"put the middle 80% at {wr['sim_80'][0]:.0f}–{wr['sim_80'][1]:.0f}, and {den.wins:.0f}+ wins in "
-         f"{pct(wr['sim_p_actual'])}. Only {pct(rb['rolling']['share_gap_ge'], 1)} of team-seasons since 2015 beat an "
-         "out-of-sample efficiency forecast by as much."),
+         f"put the 10th–90th percentile range at {wr['sim_80'][0]:.0f}–{wr['sim_80'][1]:.0f}, with {den.wins:.0f} or "
+         f"more wins in {pct(wr['sim_p_actual'])}. Only {rb['rolling']['n_gap_ge']} of {rb['rolling']['n']} "
+         f"team-seasons from 2015 to {SEASON - 1} ({pct(rb['rolling']['share_gap_ge'], 1)}) beat an efficiency "
+         "estimate fitted on earlier seasons by as much."),
         ("High", f"An {k_os}-{n_os - k_os} one-score record is not a reliable baseline for future seasons.",
          f"Close-game win % barely repeats (r = {hs['r_os']:.2f}); the {ms['k']} teams most like Denver 2025 won "
          f"{pct(ms['os_pct_next'])} of close games the next year and {ms['fewer_next']} of {ms['k']} won fewer games; "
@@ -1968,9 +2142,11 @@ def main():
     ]
 
     # ---- Charts
-    verdict = (f"A good team that won more close games than it can expect to repeat: about {den.epa_wins:.0f} "
-               f"wins of quality, plus about {den.wins - den.epa_wins:.0f} from late-game results that history "
-               "says don't carry over.")
+    # The gap between actual and expected wins is stated, not attributed: the data can't split it between
+    # execution, coaching, opponents and chance (see the "still uncertain" row of the scorecard).
+    verdict = (f"A good team whose record ran ahead of its efficiency: points and efficiency both say about "
+               f"{den.epa_wins:.0f} wins, they won {den.wins:.0f}, and history says an {k_os}-{n_os - k_os} "
+               "close-game record is hard to repeat.")
     skill = [
         f"Top-{rank_net} efficiency (net EPA per play {den.net_epa:+.3f}): good enough for about "
         f"{den.epa_wins:.0f} wins, and to expect {pct(p_hat)} of close games, not 50%.",
@@ -2003,6 +2179,7 @@ def main():
         chart_timelines(games, tl)
         chart_history(pairs, big, hs, ts[(ts.team == TEAM) & (ts.season == SEASON)].iloc[0], live_ts)
         chart_decided(games, bk, q4_total, lost_total)
+        chart_late(games, bk)
         chart_luck(g_luck)
         chart_repeat(sig)
         chart_verdict(verdict, skill, luck_pts)
@@ -2065,15 +2242,26 @@ def main():
     F["comeback_baseline"] = cb
     F["deserve_to_win"] = meter
     F["scale"] = {"games": int(sched.home_score.notna().sum()), "plays": int(pbp.posteam.notna().sum())}
+    F["late_game_benchmark"] = late
+    F["model_a_leave_out"] = loo
+    # The exact inputs behind this release, saved next to the outputs
+    man = data_manifest()
+    man_dir = OUT / "manifests"
+    man_dir.mkdir(exist_ok=True)
+    man_path = man_dir / f"data_{pulled:%Y-%m-%d}_week{last_week:02d}.json"
+    man_path.write_text(json.dumps(man, indent=1))
+    F["data_manifest"] = {"file": f"outputs/manifests/{man_path.name}", "files": len(man["files"]),
+                          "rows": int(sum(f["rows"] for f in man["files"]))}
     R = {"live": live_x, "log": log, "traj": traj, "cb": cb, "dtw": dtw, "meter": meter, "prof": prof, "wr": wr, "mm": mm, "cgm": cgm, "near": near, "ms": ms, "rb": rb, "y2y": y2y,
-         "po": po_tab, "po_bk": po_bk, "reg_q4": reg_q4, "scorecard": scorecard, "prereg": prereg,
+         "po": po_tab, "po_bk": po_bk, "reg_q4": reg_q4, "scorecard": scorecard, "prereg": prereg, "late": late, "loo": loo,
          "po_qb": playoff_qb_notes(sched, po_tab, args.refresh)}
     (OUT / "findings.json").write_text(json.dumps(F, indent=2, default=float))
 
     S = build_sections(F, den, games_out, sig, seasons, hs, binom, luck, luck26, span, live_p, lv, verdict,
                        skill, luck_pts, po_games, q4_total, lost_total, big, wp_stats, rates, fourth, bk, top_luck, g26,
                        R)
-    method = method_md(wp_stats, pyth_check, float(den.pyth_wins))
+    method = method_md(wp_stats, pyth_check, float(den.pyth_wins), luck["overlap_close_games"],
+                       F["data_manifest"]["file"])
     write_readme(S, F, method)
     write_page(S, F, den, binom, method)
     print(f"Done. Figures in {FIG}, tables in {OUT}, page in {SITE}")
@@ -2118,8 +2306,11 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         f"(#{pf_.loc[('Offence', 'epa'), 'rank_2025']} in EPA per play) made Denver "
         f"{ordinal(F['net_epa_rank'])} of 32 in efficiency: roughly an {den.epa_wins:.0f}-win team, with a plausible "
         f"range of {wr['sim_80'][0]:.0f}–{wr['sim_80'][1]:.0f}. "
-        f"**Close-game execution:** {k_os}-{n_os - k_os} in one-score games, {den.os_wins_over_exp:.1f} wins more than a "
-        "team this efficient would expect, earned in fourth quarters rather than through lucky bounces. "
+        f"**Close games:** {k_os}-{n_os - k_os} in one-score games, {den.os_wins_over_exp:.1f} wins more than a "
+        f"team this efficient would expect. Denver played well late in {R['late']['den_positive']} of the "
+        f"{R['late']['den_n']} close wins" + (" and the bounces didn't favour them" if luck["den_luck_2025"] < 0 else "")
+        + ", but the data can't split that gap "
+        "between execution, coaching, opponents and chance. "
         f"**Heading into {LIVE}:** the {ms['k']} most similar teams since 2010 averaged {ms['wins17_next']:.1f} wins "
         f"the following year, and {ms['fewer_next']} of {ms['k']} won fewer games.",
         "**What “luck” means here:** results that don't repeat from one season to the next. It doesn't "
@@ -2255,6 +2446,7 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         table=gt))
 
     btot = bk.loc[wins.game].sum()
+    lt = R["late"]
     go = fourth
     S.append(dict(id="decided", title="5. What decided the close games: fourth quarters, not takeaways", paras=[
         "EPA (expected points added) measures how much each play changed the number of points a team can "
@@ -2273,7 +2465,23 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
            (", so it cost them." if go.den_wpa_pts.sum() < -20 else ", so it was not a big factor either way.")),
         "*How to read the chart:* each row is one game. Coloured pieces to the right of zero helped Denver and "
         "pieces to the left hurt them. The white dot is the net.",
-    ], img=("4_what_decided_each_close_game.png", "Stacked bar chart of EPA by phase for each close game")))
+        f"**Game by game, late play helped in {lt['den_positive']} of the {lt['den_n']} close wins and hurt in the "
+        f"other {lt['den_n'] - lt['den_positive']}** (second chart: the two Q4/OT buckets added together). The total "
+        f"is {lt['den_total']:+.1f} EPA, and two games ({' and '.join(lt['top2'])}) supply {pct(lt['top2_share'])} of "
+        f"it. The clearest exception is {lt['lowest']['game']}: Denver won with {lt['lowest']['late']:+.1f} late EPA, "
+        f"and {lt['lowest']['other_bucket'].lower().replace('&', 'and')} added {lt['lowest']['other_value']:+.1f}.",
+        f"**How unusual is that?** By the same rules for every team, the winning side in the {lt['n_wins']:,} "
+        f"one-score wins from {FIT.start} to {FIT.stop - 1} averaged {lt['league_mean']:+.1f} late EPA per game "
+        f"(winners are often protecting a lead, and only {pct(lt['league_share_positive'])} of them were positive). "
+        f"Denver averaged **{lt['den_mean']:+.1f}** across their {lt['den_n']}, "
+        + (f"more than every one of the {lt['n_big']} teams in that period with 9 or more close wins (the best was "
+           f"{lt['big_best']['team']} {lt['big_best']['season']} at {lt['big_best']['mean']:+.1f}). "
+           if lt["big_above_den"] == 0 else
+           f"which {lt['big_above_den']} of the {lt['n_big']} teams in that period with 9 or more close wins matched. ")
+        + "These are games Denver won, so this shows how well they played late in them. It can't show that the "
+        "edge is lasting.",
+    ], img=("4_what_decided_each_close_game.png", "Stacked bar chart of EPA by phase for each close game"),
+        img2=("12_late_epa_close_wins.png", "Bar chart of Denver's fourth-quarter and overtime EPA in each close win")))
 
     by_type = luck["den_luck_by_type_2025"]
     sim = luck["simulation"]
@@ -2312,7 +2520,7 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
            if luck['den_luck_2025_excl_ot'] < 0 else "That changes the sign, so this result is fragile."),
         f"**Sensitivity check.** Replaying the 13 close games {N_SIMS:,} times with every chance play redrawn at its "
         f"normal rate, and everything else kept the same, gives an average of **{sim['expected_wins']:.1f} close "
-        f"wins** (middle 80% of replays: {sim['p10']:.0f} to {sim['p90']:.0f}). {k_os} or more happens in "
+        f"wins** (10th–90th percentile of replays: {sim['p10']:.0f} to {sim['p90']:.0f}). {k_os} or more happens in "
         f"{pct(sim['p_11_or_more'])} of replays. This starts from the results that actually happened and only "
         f"redraws the chance plays, so the {pct(sim['p_11_or_more'])} shows how sensitive the record is to bounces. "
         f"It is not Denver's chance of going {k_os}-{n_os - k_os}. The average is a little below {k_os} even though chance plays went "
@@ -2658,16 +2866,16 @@ def retrospective_sections(F, den, games, bk, sg, hs, binom, R, N, s24, lv):
          pct(wr["epa_p_actual"], 1)),
         ("Game-by-game simulation", f"{wr['sim_mean']:.1f}", f"{wr['sim_80'][0]:.0f}–{wr['sim_80'][1]:.0f}",
          pct(wr["sim_p_actual"], 1)),
-    ], columns=["Method", "Expected wins", "Middle 80%", f"Chance of {den.wins:.0f}+"])
+    ], columns=["Method", "Expected wins", "10th–90th percentile", f"Chance of {den.wins:.0f} or more"])
     mm = R["mm"]
     sim_note = (f"*Corrected on {CORRECTION['date']}.* The simulation row first read {CORRECTION['sim_mean'][0]} expected "
-                f"wins and a {CORRECTION['sim_p14'][0]} chance of {den.wins:.0f}+, when the London game was counted "
+                f"wins and a {CORRECTION['sim_p14'][0]} chance of {den.wins:.0f} or more, when the London game was counted "
                 "as an away game for Denver.")
     S.append(dict(id="ranges", title=f"How sure is “about {den.epa_wins:.0f} wins”?", paras=[
         f"{den.epa_wins:.0f} expected wins is a point estimate, not proof that Denver were exactly an "
         f"{den.epa_wins:.0f}-win team. Three ways to put a range on it:",
         f"**Points:** even a team that truly wins {pct(den.pyth_pct)} of its games (its Pythagorean rate) finishes "
-        f"anywhere from {wr['pyth_80'][0]:.0f} to {wr['pyth_80'][1]:.0f} wins in 80% of 17-game seasons. "
+        f"between {wr['pyth_80'][0]:.0f} and {wr['pyth_80'][1]:.0f} wins (10th–90th percentile) over a 17-game season. "
         f"**Efficiency:** the regression misses by about {wr['epa_resid_sd']:.1f} wins per team-season, which "
         f"gives an 80% range of {wr['epa_80'][0]:.1f}–{wr['epa_80'][1]:.1f}. **Game by game:** each of Denver's 17 "
         f"games is simulated from both teams' season-long efficiency and home field (fitted on {mm['n']:,} games, "
@@ -2675,7 +2883,11 @@ def retrospective_sections(F, den, games, bk, sg, hs, binom, R, N, s24, lv):
         f"field about {mm['home']:.1f}, and results scatter by about {mm['sd']:.0f} points around that; a game at a "
         "neutral site, such as Denver's week 6 game in London, gets no home-field edge either way).",
         f"All three agree: **Denver's underlying level was roughly {wr['sim_80'][0]:.0f} to {wr['sim_80'][1]:.0f} "
-        f"wins**, and {den.wins:.0f} sits at the top end, reached in {pct(wr['sim_p_actual'])} of simulated seasons. "
+        f"wins**, and {den.wins:.0f} sits at the top end: {den.wins:.0f} or more wins happens in "
+        f"{pct(wr['sim_p_actual'])} of simulated seasons, and exactly {den.wins:.0f} in "
+        f"{pct(wr['sim_dist'].get(int(den.wins), 0))}. Wins come in whole numbers, so a 10th–90th percentile range "
+        f"holds a little more than 80% of outcomes: {wr['sim_80'][0]:.0f}–{wr['sim_80'][1]:.0f} covers "
+        f"{pct(sum(v for k, v in wr['sim_dist'].items() if wr['sim_80'][0] <= k <= wr['sim_80'][1]))} of simulated seasons. "
         f"The game-by-game simulation is a little higher ({wr['sim_mean']:.1f}) than the other two because it "
         "accounts for Denver's schedule, which included several weak opponents.",
         "*How to read the chart:* each bar is the share of simulated seasons ending with that many wins. The "
@@ -2830,6 +3042,7 @@ def retrospective_sections(F, den, games, bk, sg, hs, binom, R, N, s24, lv):
     })[["Close game = decided by", "Denver 2025", "Expected rate", "Chance of that record or better", "Year-to-year r"]]
     wn = rb["windows"]
     ro = rb["rolling"]
+    loo = R["loo"]
     S.append(dict(id="robust", title="Do the findings survive different choices?", paras=[
         "**Different definitions of a close game** (table). With any cut-off from 7 to 10 points, close-game "
         "records barely repeat and Denver's record stays unusual. With the tightest cut-off, 3 points or fewer, "
@@ -2843,11 +3056,18 @@ def retrospective_sections(F, den, games, bk, sg, hs, binom, R, N, s24, lv):
         f"that won at least 75% of 8+ close games fell from {pct(wn[0]['hot_pct'])} to {pct(wn[0]['hot_pct_next'])} "
         f"the next year in the first period ({wn[0]['hot_n']} teams) and from {pct(wn[1]['hot_pct'])} to "
         f"{pct(wn[1]['hot_pct_next'])} in the second ({wn[1]['hot_n']} teams).",
-        f"**Rolling, out-of-sample forecasts.** For every season from 2015 to {SEASON}, the efficiency model was "
-        f"refitted using only earlier seasons and then used to predict that season. It misses by "
-        f"{ro['mae']:.1f} wins on average. Its forecast for Denver 2025 was {ro['den_pred']:.1f}; only "
-        f"{pct(ro['share_gap_ge'], 1)} of {ro['n']} team-seasons from 2015 to 2024 beat their forecast by "
-        f"{ro['den_gap']:.1f} wins or more.",
+        f"**Historical check using full-season efficiency.** For every season from 2015 to {SEASON}, the "
+        "efficiency model was refitted using only earlier seasons and then applied to that season's own "
+        "full-season efficiency. So it checks how well efficiency explains a team's wins; it is not a preseason "
+        f"forecast. It misses by {ro['mae']:.2f} wins on average across {ro['n_mae']} team-seasons (2015–{SEASON}). "
+        f"Its estimate for Denver 2025 was {ro['den_pred']:.1f}; {ro['n_gap_ge']} of {ro['n']} team-seasons from 2015 "
+        f"to {SEASON - 1} ({pct(ro['share_gap_ge'], 1)}) beat their estimate by {ro['den_gap']:.1f} wins or more.",
+        f"**Each game removed from its own inputs.** Model A in section {N['closemodels']} uses full-season "
+        f"efficiency, so every game helps to predict itself. Removing each of Denver's {n_os} close games from both "
+        f"teams' season averages barely moves the expectation ({loo['full']:.2f} to {loo['den_removed']:.2f} close "
+        f"wins). Doing the same for all {loo['n_games']:,} games the model is fitted on, and refitting, "
+        f"gives **{loo['all_removed_refit']:.1f}**. Denver won {k_os}. Both versions still use later games from the "
+        "same season, so this is a look-back check too.",
         "**Different model specifications.** Expected wins for Denver 2025: " + "; ".join(
             f"{s['model']} {s['den_exp_wins']:.1f}" for s in rb["specs"]) + f"; best-fitting Pythagorean exponent "
         f"{F['pyth_check']['den_best']:.1f}. The estimate barely moves.",
@@ -2861,13 +3081,16 @@ def retrospective_sections(F, den, games, bk, sg, hs, binom, R, N, s24, lv):
     return S
 
 
-def method_md(wp_stats: dict, pc: dict, pyth_wins: float) -> str:
+def method_md(wp_stats: dict, pc: dict, pyth_wins: float, ov: dict, manifest: str) -> str:
+    pairs = "; ".join(f"{n} under both “{k.replace(' + ', '” and “')}”" for k, n in ov["pairs"].items())
     return f"""### Method, assumptions and limits
 
 **Data.** nflverse schedules ({HIST_FIRST}–{LIVE}), play-by-play ({PBP_FIRST}–{LIVE}) and FTN charting
 ({FTN_FIRST}–{LIVE}), loaded with `nflreadpy`. Regular season unless stated. Relocated teams (OAK→LV, SD→LAC,
 STL→LA) keep one code so "next season" follows the franchise. All models are fitted on {FIT.start}–{FIT.stop - 1},
-so Denver 2025 is never used to fit the model that judges it.
+so Denver 2025 is never used to fit the model that judges it. The exact input files behind this release
+(SHA-256, row count and save time of each, plus the package versions) are listed in `{manifest}`; nflverse
+revises past seasons from time to time, so a rebuild from a fresh download can differ slightly.
 
 **Definitions.** One-score game: final margin of 8 points or fewer. EPA per play: passes and runs only
 (the standard nflverse filter). Net EPA per play = offence EPA/play − defence EPA/play allowed.
@@ -2900,6 +3123,10 @@ expected wins by {pc['den_best'] - pyth_wins:+.1f}.
 - Adding up win-probability changes treats each chance play as independent and assumes the rest of the game would
   have gone the same way. In reality teams change their play-calling after a big swing. The game simulation
   shares this assumption.
+- Some plays are counted under two kinds of luck. In Denver's {SEASON} close games that is {ov['overlaps']} of
+  {ov['plays']:,} plays ({pairs}). The replay draws each kind separately, so on those plays it can combine
+  outcomes that couldn't both happen. How much this moves the result, and in which direction, has not been
+  measured; a version that draws one outcome per play is planned.
 
 **Deserve-to-win cross-check.** Method and weights are from nfl_simulator v{METER['version']} by dgrifka
 (MIT licence, {METER['url']}); the code here is a rebuild from its published formula. Plays counted: regular-season
@@ -2933,8 +3160,9 @@ def write_readme(S, F, method: str):
     for s in S:
         body.append(f"### {s['title']}\n")
         body += [p + "\n" for p in s["paras"]]
-        if s.get("img"):
-            body.append(f"![{s['img'][1]}](figures/{s['img'][0]})\n")
+        for im in (s.get("img"), s.get("img2")):
+            if im:
+                body.append(f"![{im[1]}](figures/{im[0]})\n")
         if s.get("table") is not None:
             body.append(md_table(s["table"]) + "\n")
         if s.get("table2"):
@@ -2956,7 +3184,7 @@ PAGE_CSS = """
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,
-"Helvetica Neue",Arial,sans-serif}
+"Helvetica Neue",Arial,sans-serif;overflow-wrap:break-word}
 main{max-width:760px;margin:0 auto;padding:28px 16px 64px}
 .kicker{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--orange);font-weight:700;margin:0}
 h1{font-size:clamp(30px,7vw,42px);line-height:1.1;color:var(--navy);margin:6px 0 12px}
@@ -2968,6 +3196,16 @@ p{margin:0 0 14px}
 .brief{background:var(--soft);border:1px solid var(--line);border-top:4px solid var(--blue);
 border-radius:0 0 10px 10px;padding:14px 16px;margin:0 0 22px}
 .brief-h{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--blue);margin:0 0 10px}
+.brief:not([open]) .brief-h{margin:0}
+details.brief{margin:0 0 18px;scroll-margin-top:12px}
+.quick{display:grid;margin:0 0 18px;background:var(--soft);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.quick a{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:11px 14px;font-weight:600;
+font-size:15.5px;text-decoration:none;border-bottom:1px solid var(--line)}
+.quick a:last-child{border-bottom:0}
+.quick a::after{content:"›";color:var(--muted);font-size:20px;line-height:1}
+.quick a:hover{background:var(--soft-2)}
+@media(min-width:700px){.quick{grid-template-columns:repeat(3,1fr)}
+.quick a{border-bottom:0;border-right:1px solid var(--line)}.quick a:last-child{border-right:0}}
 .brief dl{margin:0;display:grid;grid-template-columns:1fr;gap:2px 16px;font-size:15.5px;line-height:1.5}
 .brief dt{font-weight:700;color:var(--navy);margin-top:8px}
 .brief dt:first-child{margin-top:0}
@@ -2995,6 +3233,7 @@ section{scroll-margin-top:12px}
 .tbl{overflow-x:auto;margin:10px 0 22px;-webkit-overflow-scrolling:touch;background:var(--soft);
 border:1px solid var(--line);border-radius:8px}
 .tbl tr:last-child td{border-bottom:0}
+.tbl:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
 th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 th{color:var(--muted);font-weight:600;font-size:12.5px;background:var(--soft-2)}
@@ -3019,9 +3258,10 @@ html:has(dialog.lightbox[open]){overflow:hidden}
 dialog.lightbox{padding:0;border:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;
 background:rgba(12,14,18,.94);overflow:hidden}
 dialog.lightbox::backdrop{background:rgba(0,0,0,.6)}
-.lb-inner{height:100%;overflow:auto;display:flex;justify-content:center;align-items:flex-start;
-padding:60px 12px 24px;-webkit-overflow-scrolling:touch}
-.lb-inner img{width:100%;max-width:1100px;height:auto;border-radius:8px;background:var(--soft);cursor:default}
+.lb-inner{height:100%;overflow:auto;padding:60px 12px 24px;-webkit-overflow-scrolling:touch}
+.lb-inner img{display:block;margin:0 auto;width:100%;max-width:1100px;height:auto;border-radius:8px;
+background:var(--soft);cursor:zoom-in}
+.lb-inner img.zoom{width:200%;max-width:2200px;margin:0;cursor:zoom-out}
 @media(min-width:700px){.lb-inner{padding:64px 7vw 40px}}
 .lb-close{position:fixed;top:10px;right:12px;width:44px;height:44px;border:1px solid var(--line-strong);border-radius:22px;background:var(--soft-2);
 color:var(--ink);font-size:28px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)}
@@ -3119,6 +3359,20 @@ problems below. Each is fixed, and where a number changed the figure first publi
 
 A second script, `verify.py`, now also checks the one-score game count and the home/away symmetry, which its earlier
 checks would not have caught.
+
+**{REVISION['date']}. Wording and checks after a second outside review. No published figure changed.**
+
+- **Headline.** It no longer says the roughly 3 extra wins came from late-game results. The gap between 14 wins and
+  about 11 expected is real, but the data can't split it between execution, coaching, opponents and chance. It
+  first read: "{REVISION['verdict_before']}"
+- **Section {n('robust')}.** "Rolling, out-of-sample forecasts" is now "historical check using full-season
+  efficiency", because each season's own efficiency is the input. Both sample sizes are shown.
+- **Ranges.** "Middle 80%" is now "10th–90th percentile", since whole-number ranges hold a little more than 80%,
+  and "14 or more" is kept apart from "exactly 14".
+- **Added.** Late-game EPA in each close win with a league benchmark (section {n('decided')}); a check that removes
+  each game from its own inputs (section {n('robust')}); a note that some plays count under two kinds of luck
+  (method notes); and a record of the exact input files behind each release.
+- **Rebuilding from saved data** now stops if a file is missing, instead of downloading a newer one.
 """
 
 
@@ -3135,22 +3389,24 @@ def recruiter_brief(F: dict) -> str:
                                f"season is never used to fit the model that judges it. A test of the finding on "
                                f"{LIVE} was written down before the games it judges. A second script recomputes the "
                                "headline figures independently, and one command rebuilds every number, chart and "
-                               f"this page. An outside review led to a dated correction on {CORRECTION['date']}."),
+                               f"this page. Two outside reviews led to a dated correction on {CORRECTION['date']} "
+                               f"and tighter wording on {REVISION['date']}."),
         ("Built with", "Python (pandas, NumPy, scikit-learn, matplotlib). Code written with Claude Code, an AI "
                        "coding assistant; I set the questions, the validation design and the tests, and checked "
                        "every result."),
     ]
-    return ('<aside class="brief" aria-label="Project summary for recruiters">'
-            '<p class="brief-h">For recruiters: the project in brief</p><dl>'
-            + "".join(f"<dt>{_h.escape(k)}</dt><dd>{_h.escape(v)}</dd>" for k, v in rows) + "</dl></aside>")
+    return ('<details class="brief" id="brief" open>'
+            '<summary class="brief-h">For recruiters: the project in brief</summary><dl>'
+            + "".join(f"<dt>{_h.escape(k)}</dt><dd>{_h.escape(v)}</dd>" for k, v in rows) + "</dl></details>")
 
 
 def chart_html(name: str, alt: str, lazy: bool = True) -> str:
     """A chart that opens full size in an overlay (plain link without JS); phone version on narrow screens."""
     phone = name.replace(".png", "_phone.png")
     load = ' loading="lazy"' if lazy else ""
-    a = f'href="img/{name}" data-full data-alt="{_h.escape(alt)}"'
-    return (f'<figure><a {a} aria-label="Enlarge chart"><picture>'
+    a = (f'href="img/{name}" data-full data-phone="img/{phone}" data-alt="{_h.escape(alt)}" '
+         f'aria-label="Enlarge chart: {_h.escape(alt)}"')
+    return (f'<figure><a {a}><picture>'
             f'<source media="(max-width: 600px)" srcset="img/{phone}">'
             f'<img src="img/{name}" alt="{_h.escape(alt)}"{load}></picture></a>'
             f'<figcaption><a {a}>Enlarge chart</a></figcaption></figure>')
@@ -3159,7 +3415,7 @@ def chart_html(name: str, alt: str, lazy: bool = True) -> str:
 # Full-size chart overlay: closes on a tap outside the chart, the × button, Esc, or the browser back button
 LIGHTBOX = """<dialog class="lightbox" id="lb" aria-label="Chart, full size">
 <div class="lb-inner"><img alt=""></div>
-<p class="lb-hint">Pinch or scroll to zoom · tap outside to close</p>
+<p class="lb-hint">Tap the chart to zoom in or out · tap outside to close</p>
 <button type="button" class="lb-close" aria-label="Close">×</button>
 </dialog>
 <script>
@@ -3172,7 +3428,9 @@ LIGHTBOX = """<dialog class="lightbox" id="lb" aria-label="Chart, full size">
   // the back button closes the chart instead of leaving the page.
   const useHistory = !("CloseWatcher" in window);
   let pushed = false;
+  const narrow = window.matchMedia("(max-width: 600px)");
   function open(src, alt) {
+    img.classList.remove("zoom");
     img.src = src;
     img.alt = alt;
     d.showModal();
@@ -3185,12 +3443,21 @@ LIGHTBOX = """<dialog class="lightbox" id="lb" aria-label="Chart, full size">
   function shut() { if (d.open) d.close(); dropHistoryEntry(); }
   d.addEventListener("close", dropHistoryEntry);  // Esc and other native closes
   window.addEventListener("popstate", () => { if (d.open) { pushed = false; d.close(); } });
-  d.addEventListener("click", (e) => { if (e.target !== img) shut(); });
+  d.addEventListener("click", (e) => { if (e.target === img) img.classList.toggle("zoom"); else shut(); });
   document.querySelectorAll("a[data-full]").forEach((a) => a.addEventListener("click", (e) => {
     if (e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
-    open(a.href, a.dataset.alt || "");
+    // On a phone, open the chart drawn for phones (larger text) rather than the wide desktop one
+    open(narrow.matches && a.dataset.phone ? a.dataset.phone : a.href, a.dataset.alt || "");
   }));
+  // Recruiter summary: open on wide screens, folded away on phones unless it was asked for
+  const brief = document.getElementById("brief");
+  if (brief) {
+    const want = () => location.hash === "#brief";
+    if (window.matchMedia("(max-width: 640px)").matches && !want()) brief.open = false;
+    window.addEventListener("hashchange", () => { if (want()) brief.open = true; });
+    document.querySelectorAll('a[href="#brief"]').forEach((a) => a.addEventListener("click", () => { brief.open = true; }));
+  }
 })();
 </script>"""
 
@@ -3203,29 +3470,33 @@ def write_page(S, F, den, binom, method: str):
     n_os, k_os = int(den.os_games), int(den.os_wins)
     tiles = [
         (f"{record(den.wins, int(den.games))}", "2025 regular-season record"),
-        (f"{k_os}-{n_os - k_os}", "in one-score games (8 points or fewer)"),
         (f"{den.epa_wins:.1f}", "wins expected from efficiency"),
-        (pct(binom["expected"], 1), f"chance of {k_os}-{n_os - k_os} or better at Denver's expected close-game rate"),
+        (f"{den.pyth_wins:.1f}", "wins expected from points scored and allowed"),
+        (f"{k_os}-{n_os - k_os}", "in one-score games (8 points or fewer)"),
     ]
+    quick = [("#games", f"Explore all {n_os} close games"), ("#brief", "Project summary for recruiters"),
+             ("#corrections", f"Correction of {CORRECTION['date']}")]
     parts = []
     for s in S:
         if s["id"] == "verdict":
             continue
         parts.append(f'<section id="{s["id"]}"><h2>{bold_md_to_html(s["title"])}</h2>')
         parts += [f"<p>{bold_md_to_html(p)}</p>" for p in s["paras"]]
-        if s.get("img"):
-            parts.append(chart_html(*s["img"]))
+        for im in (s.get("img"), s.get("img2")):
+            if im:
+                parts.append(chart_html(*im))
         if s.get("scorecard"):
             for conf, finding, evidence in s["table"].itertuples(index=False):
                 cls = conf.split()[0].lower()
                 parts.append(f'<div class="score {cls}"><span class="badge">{_h.escape(conf)}</span>'
                              f'<p class="finding">{_h.escape(finding)}</p><p>{_h.escape(evidence)}</p></div>')
         elif s.get("table") is not None:
-            tbl = html_table(s["table"].astype(str).map(_h.escape))
+            name = re.sub(r"^\d+\. ", "", re.sub(r"\*", "", s["title"]))
+            tbl = html_table(s["table"].astype(str).map(_h.escape), label=f"Table: {name}")
             parts.append(tbl if len(s["table"]) <= 18 else f"<details><summary>Show the table</summary>{tbl}</details>")
         if s.get("table2"):
             parts.append(f"<p><strong>{_h.escape(s['table2'][0])}</strong></p>"
-                         + html_table(s["table2"][1].astype(str).map(_h.escape)))
+                         + html_table(s["table2"][1].astype(str).map(_h.escape), label=f"Table: {s['table2'][0]}"))
         parts.append("</section>")
     verdict = S[0]
     title = "Broncos 2025: Luck or Skill?"
@@ -3264,12 +3535,13 @@ def write_page(S, F, den, binom, method: str):
 say about their true level heading into {LIVE}?</p>
 <p class="byline">By <strong>{AUTHOR}</strong> · Data: nflverse · {F['updated']} ·
 <a href="{REPO_URL}/tree/main/broncos-luck-or-skill">Code and data on GitHub</a></p>
-{recruiter_brief(F)}
-<div class="tiles">{''.join(f'<div class="tile"><div class="v">{v}</div><div class="l">{l}</div></div>' for v, l in tiles)}</div>
-<p class="note live">{bold_md_to_html(live_callout(F))} <a href="#live">See section {SECTION_ORDER.index('live')}.</a></p>
-<p class="note">{bold_md_to_html(correction_callout())} <a href="#corrections">See the correction.</a></p>
 <div class="verdict">{bold_md_to_html(verdict['paras'][0])}</div>
+<div class="tiles">{''.join(f'<div class="tile"><div class="v">{v}</div><div class="l">{l}</div></div>' for v, l in tiles)}</div>
 <p>{bold_md_to_html(verdict['paras'][1])}</p>
+<p class="note live">{bold_md_to_html(live_callout(F))} <a href="#live">See section {SECTION_ORDER.index('live')}.</a></p>
+<nav class="quick" aria-label="Shortcuts">{''.join(f'<a href="{h}">{_h.escape(t)}</a>' for h, t in quick)}</nav>
+{recruiter_brief(F)}
+<p class="note">{bold_md_to_html(correction_callout())} <a href="#corrections">See the correction.</a></p>
 <p class="note">{bold_md_to_html(verdict['paras'][2])}</p>
 <nav class="toc" aria-label="Contents"><p class="toc-h">Contents</p><ul>{''.join(
     f'<li><a href="#{s["id"]}">{_h.escape(s["title"])}</a></li>' for s in S if s["id"] != "verdict")}

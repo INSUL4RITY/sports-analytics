@@ -10,6 +10,7 @@ ever disagree, one of them has a bug.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from math import comb
@@ -121,6 +122,56 @@ check("close-game model A: Denver's expected close wins", d_games[d_games.team =
 check("home/away symmetry: worst gap from 100% in a game", (d_games.groupby("game_id").p.sum() - 1).abs().max(),
       0.0, 1e-9)
 check("home/away symmetry reported by analysis.py", max(cg_f[k]["max_symmetry_gap"] for k in "ABC"), 0.0, 1e-9)
+
+# ---- Model A with every game removed from its own efficiency inputs, then refitted
+per = []
+for col, lab in (("posteam", "off"), ("defteam", "def")):
+    x = r.groupby(["game_id", "season", col]).epa.agg(["sum", "size"]).reset_index()
+    x.columns = ["game_id", "season", "team", f"{lab}_s", f"{lab}_n"]
+    per.append(x)
+pgm = per[0].merge(per[1], on=["game_id", "season", "team"])
+tot = pgm.groupby(["season", "team"])[["off_s", "off_n", "def_s", "def_n"]].transform("sum")
+pgm["net_x"] = ((tot.off_s - pgm.off_s) / (tot.off_n - pgm.off_n)
+                - (tot.def_s - pgm.def_s) / (tot.def_n - pgm.def_n))
+left = sides.merge(pgm[["game_id", "team", "net_x"]], on=["game_id", "team"]).merge(
+    pgm[["game_id", "team", "net_x"]].rename(columns={"team": "opp", "net_x": "opp_x"}), on=["game_id", "opp"])
+left["d_x"] = left.net_x - left.opp_x
+tr_x = left[left.season.between(2011, 2024) & left.listed_home]
+model_x = LogisticRegression(C=1e6, max_iter=1000, fit_intercept=False).fit(
+    tr_x[["site", "d_x"]], (tr_x.margin > 0).astype(int))
+den_x = left[(left.season == 2025) & (left.team == "DEN")]
+check("model A, each game removed from its own inputs", model_x.predict_proba(den_x[["site", "d_x"]])[:, 1].sum(),
+      F["model_a_leave_out"]["all_removed_refit"], 0.005)
+
+# ---- Late-game EPA of the winning side in one-score wins (turnovers, kicks and special teams left out)
+lp = pb[(pb.season_type == "REG") & (pb.qtr >= 4) & pb.epa.notna() & pb.posteam.notna()]
+lp = lp[~((lp.special_teams_play == 1) | lp.play_type.isin(["field_goal", "extra_point", "punt", "kickoff"])
+          | (lp.interception == 1) | (lp.fumble_lost == 1))]
+cw = reg[(reg.home_score - reg.away_score).abs().between(1, 8) & reg.season.between(2010, 2025)].copy()
+cw["winner"] = np.where(cw.home_score > cw.away_score, cw.home_team, cw.away_team)
+lp = lp[["game_id", "posteam", "epa"]].merge(cw[["game_id", "winner"]], on="game_id")
+lp["w"] = np.where(lp.posteam == lp.winner, lp.epa, -lp.epa)
+cw = cw.merge(lp.groupby("game_id").w.sum().rename("late").reset_index(), on="game_id", how="left")
+cw["late"] = cw.late.fillna(0.0)
+lb = F["late_game_benchmark"]
+check("late EPA per one-score win, league 2010-24", cw[cw.season <= 2024].late.mean(), lb["league_mean"], 0.005)
+check("late EPA per one-score win, Denver 2025", cw[(cw.season == 2025) & (cw.winner == "DEN")].late.mean(),
+      lb["den_mean"], 0.005)
+
+# ---- The data on disk is the data this release was built from
+man = json.loads((ROOT / F["data_manifest"]["file"]).read_text())
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+check("input files that differ from the release manifest",
+      sum(not (RAW / f["file"]).exists() or sha256(RAW / f["file"]) != f["sha256"] for f in man["files"]), 0)
 
 # ---- Rolling forecasts: each season predicted from earlier seasons only
 gaps = []

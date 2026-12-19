@@ -4,7 +4,7 @@
   "last_week": 14,
   "last_game": "2026-12-13",
   "data_pulled": "2026-12-14",
-  "verdict": "A good team that won more close games than it can expect to repeat: about 11 wins of quality, plus about 3 from late-game results that history says don't carry over.",
+  "verdict": "A good team whose record ran ahead of its efficiency: points and efficiency both say about 11 wins, they won 14, and history says an 11-2 close-game record is hard to repeat.",
   "checks": [
     {
       "Figure": "2025 regular-season record",
@@ -289,6 +289,15 @@
         "11": 0.3359,
         "12": 0.0699,
         "13": 0.0036
+      }
+    },
+    "overlap_close_games": {
+      "entries": 1009,
+      "plays": 991,
+      "overlaps": 18,
+      "pairs": {
+        "4th-down conversion + Interception luck": 16,
+        "Fumble recovery + Interception luck": 2
       }
     }
   },
@@ -579,7 +588,9 @@
       "den_pred": 11.032542618798503,
       "den_gap": 2.9674573812014966,
       "share_gap_ge": 0.021875,
-      "n": 320
+      "n": 320,
+      "n_gap_ge": 7,
+      "n_mae": 352
     },
     "specs": [
       {
@@ -600,7 +611,7 @@
     {
       "confidence": "High",
       "finding": "Denver were a good team, but 14 wins overstated their underlying level.",
-      "evidence": "Points and efficiency both say about 11 wins; 20,000 simulated seasons put the middle 80% at 9\u201314, and 14+ wins in 15%. Only 2.2% of team-seasons since 2015 beat an out-of-sample efficiency forecast by as much."
+      "evidence": "Points and efficiency both say about 11 wins; 20,000 simulated seasons put the 10th\u201390th percentile range at 9\u201314, with 14 or more wins in 15%. Only 7 of 320 team-seasons from 2015 to 2024 (2.2%) beat an efficiency estimate fitted on earlier seasons by as much."
     },
     {
       "confidence": "High",
@@ -699,5 +710,59 @@
   "scale": {
     "games": 6706,
     "plays": 764062
+  },
+  "late_game_benchmark": {
+    "n_wins": 2018,
+    "league_mean": -0.3167101890407851,
+    "league_share_positive": 0.48067393458870167,
+    "den_n": 11,
+    "den_mean": 4.336304860383601,
+    "den_total": 47.69935346421961,
+    "den_positive": 7,
+    "top2_share": 0.6200004017237607,
+    "top2": [
+      "Wk 5 @ PHI",
+      "Wk 7 vs NYG"
+    ],
+    "n_big": 9,
+    "big_above_den": 0,
+    "big_best": {
+      "team": "IND",
+      "season": 2012,
+      "mean": 2.86811826750773
+    },
+    "lowest": {
+      "game": "Wk 11 vs KC",
+      "late": -6.177457175382223,
+      "other_bucket": "Special teams & kicks",
+      "other_value": 9.931543726974846
+    },
+    "by_game": {
+      "Wk 1 vs TEN": 9.582550464605447,
+      "Wk 5 @ PHI": 18.625972922870854,
+      "Wk 6 @ NYJ": 2.8208169762917583,
+      "Wk 7 vs NYG": 10.947645386908963,
+      "Wk 9 @ HOU": 9.258362260095712,
+      "Wk 10 vs LV": -0.994969529381911,
+      "Wk 11 vs KC": -6.177457175382223,
+      "Wk 13 @ WAS": -1.429234390016021,
+      "Wk 14 @ LV": -3.313040696932161,
+      "Wk 15 vs GB": 1.6719912027500072,
+      "Wk 17 @ KC": 6.706716042409182
+    }
+  },
+  "model_a_leave_out": {
+    "n_games": 1887,
+    "full": 8.047456412475613,
+    "den_removed": 8.049530841097312,
+    "all_removed_refit": 7.611938161911271,
+    "p_at_least_actual": 0.043548186119869166,
+    "slope_full": 3.7471973945174706,
+    "slope_refit": 2.5724558867043714
+  },
+  "data_manifest": {
+    "file": "outputs/manifests/data_2026-12-14_week14.json",
+    "files": 26,
+    "rows": 1122090
   }
 }

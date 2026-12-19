@@ -1,0 +1,223 @@
+{
+ "python": "3.12.10",
+ "packages": {
+  "matplotlib": "3.11.2",
+  "nflreadpy": "0.1.5",
+  "numpy": "2.5.4",
+  "pandas": "3.0.6",
+  "polars": "2.0.0",
+  "pyarrow": "26.0.0",
+  "scikit-learn": "1.9.1",
+  "scipy": "1.18.1"
+ },
+ "files": [
+  {
+   "file": "ftn_2022.parquet",
+   "rows": 41643,
+   "bytes": 94249,
+   "sha256": "e243dd502ba6115d5f3d995f7095842cfc0ad56c661383d7b31ef6fb6923ad07",
+   "saved": "2026-10-21T05:42:47Z",
+   "downloaded": null
+  },
+  {
+   "file": "ftn_2023.parquet",
+   "rows": 48225,
+   "bytes": 105786,
+   "sha256": "dd8dfdc3b66f750bed793e906c5481991d0c1456e3fee027ba3fc3b30e104daa",
+   "saved": "2026-10-21T05:42:48Z",
+   "downloaded": null
+  },
+  {
+   "file": "ftn_2024.parquet",
+   "rows": 48031,
+   "bytes": 105251,
+   "sha256": "42fc38f04f4b23d6b0694239aeffb80a9d1ddb199c243ecb77c178981a789567",
+   "saved": "2026-10-21T05:42:48Z",
+   "downloaded": null
+  },
+  {
+   "file": "ftn_2025.parquet",
+   "rows": 47316,
+   "bytes": 104157,
+   "sha256": "58ef20b5725d34e9a86cc23fb9097c9665b0ba2d5f6b04939d90f44bf689af5c",
+   "saved": "2026-10-21T05:42:48Z",
+   "downloaded": null
+  },
+  {
+   "file": "ftn_2026.parquet",
+   "rows": 32786,
+   "bytes": 78771,
+   "sha256": "a8a3b8de1a32764bc4ae28f8b9c4d06605b8a7f1e366323e25bfed8e5b8beb97",
+   "saved": "2026-12-14T21:48:45Z",
+   "downloaded": null
+  },
+  {
+   "file": "injuries_2025.parquet",
+   "rows": 6068,
+   "bytes": 36028,
+   "sha256": "32587638df5b0b447b8030f77a5d780ab918d2a6b19ea909923399d2500acb21",
+   "saved": "2026-11-16T18:16:58Z",
+   "downloaded": null
+  },
+  {
+   "file": "meter_2025.parquet",
+   "rows": 48771,
+   "bytes": 608947,
+   "sha256": "b541dd6b806ead8991976820a5eeff291060ef1bec0755029de0d4e665df8bc4",
+   "saved": "2026-12-14T22:06:35Z",
+   "downloaded": null
+  },
+  {
+   "file": "meter_2026.parquet",
+   "rows": 36071,
+   "bytes": 452406,
+   "sha256": "dcb396dee7d14f20bf0a02e919f9cbf43e5b4c1f186bb86458e764ffe1f1cee5",
+   "saved": "2026-12-14T22:06:35Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2010.parquet",
+   "rows": 46892,
+   "bytes": 4687664,
+   "sha256": "ed780b884692b20466b811a3ec898c523b907c89071dcf948d7c553a6ad24fb7",
+   "saved": "2026-10-21T22:05:37Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2011.parquet",
+   "rows": 47448,
+   "bytes": 4688618,
+   "sha256": "3565a41e711acef7c37604c5740ae424c4a82b6c961b95d6e93e6ac4b5790e1b",
+   "saved": "2026-10-21T22:05:38Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2012.parquet",
+   "rows": 47834,
+   "bytes": 4724593,
+   "sha256": "d76403602f7c07258ed07ccc69ce121ffff1a829f818258d1dc2c7ab3b195db6",
+   "saved": "2026-10-21T22:05:39Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2013.parquet",
+   "rows": 48158,
+   "bytes": 4746474,
+   "sha256": "bcff6855854bf85e65aa51a5e1b3014bccfa8748e7fb94f7ae6d365915a1f79e",
+   "saved": "2026-10-21T22:05:40Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2014.parquet",
+   "rows": 47629,
+   "bytes": 4717543,
+   "sha256": "06afc548f80e97856e68d35381374ecfed994df98853454b647524f9c3b7976d",
+   "saved": "2026-10-21T22:05:41Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2015.parquet",
+   "rows": 48122,
+   "bytes": 4761739,
+   "sha256": "d24fd1503df99ae08aa297255e399ad4096a80cedf111bf530391b54e3111341",
+   "saved": "2026-10-21T22:05:42Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2016.parquet",
+   "rows": 47651,
+   "bytes": 4706794,
+   "sha256": "70013594429d8dfee013b03b64d11e6804b7838c28a9b3e4fca1d75ca7451347",
+   "saved": "2026-10-21T22:05:42Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2017.parquet",
+   "rows": 47245,
+   "bytes": 4652399,
+   "sha256": "47f7eec6403ac89ded325d599227c8c13e106e771aa7112bc87f5f0e02295efe",
+   "saved": "2026-10-21T22:05:43Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2018.parquet",
+   "rows": 47109,
+   "bytes": 4635276,
+   "sha256": "cbc46e1ada5d9a6fe619ea9858d80cff26b5374f1366dee1ac7796df28f342b8",
+   "saved": "2026-10-21T22:05:44Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2019.parquet",
+   "rows": 47260,
+   "bytes": 4661020,
+   "sha256": "2af6c636d2c0bec4e1aa98faac10be634deab78b874c07be998f51470da18749",
+   "saved": "2026-10-21T22:05:45Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2020.parquet",
+   "rows": 47705,
+   "bytes": 4641417,
+   "sha256": "ac21d2d5843a1e9d88d07e97467b5ff5d01a5dc7f9c879c3d6f1790b59510b1f",
+   "saved": "2026-10-21T22:05:46Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2021.parquet",
+   "rows": 49922,
+   "bytes": 4870167,
+   "sha256": "ee6c3d5b09e8438b9af5aa1b44debb9de61a1bc48d2a30981a00f2ca590c23b9",
+   "saved": "2026-10-21T22:05:47Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2022.parquet",
+   "rows": 49434,
+   "bytes": 4798195,
+   "sha256": "9f5643c8eec61bc4ca7a964daea73f732ac1a82212101568dadab5e149c25d88",
+   "saved": "2026-10-21T22:05:48Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2023.parquet",
+   "rows": 49665,
+   "bytes": 4793822,
+   "sha256": "565439c66a5b7f0e35a256a2f50280249b3509e3307e8496aaa3b4427b58de6b",
+   "saved": "2026-10-21T22:05:49Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2024.parquet",
+   "rows": 49492,
+   "bytes": 4883844,
+   "sha256": "fd3f9f93ff68355530d37ad92f07cb8bea09fac8a83082d3ca6c363b0c32e245",
+   "saved": "2026-10-21T22:05:50Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2025.parquet",
+   "rows": 48771,
+   "bytes": 4842703,
+   "sha256": "285dd5f44cce26ea61ebe9dbb5cd8dc558a1a64ca5802f5876ff9a45159dd3ff",
+   "saved": "2026-10-21T22:05:51Z",
+   "downloaded": null
+  },
+  {
+   "file": "pbp_2026.parquet",
+   "rows": 36071,
+   "bytes": 3652709,
+   "sha256": "b5c72b96377a74e55e034cf3bd3463412667be02b2bde9e8bf2eee259e3e64d9",
+   "saved": "2026-12-14T21:48:45Z",
+   "downloaded": null
+  },
+  {
+   "file": "schedules.parquet",
+   "rows": 6771,
+   "bytes": 488890,
+   "sha256": "29273703a8af32b320f2c7f05e568e282fbdbed282b610e6173be672eab0b49a",
+   "saved": "2026-12-14T21:48:43Z",
+   "downloaded": null
+  }
+ ]
+}

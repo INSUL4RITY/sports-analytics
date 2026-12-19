@@ -41,8 +41,9 @@ This project answers that with public NFL data only ([nflverse](https://github.c
 6. **Playoffs and 2026:** the two playoff games, and a 2026 check of the main finding on new data, including a
    test written down on 16 Nov 2026 (before the games it judges) of what result would count against it. A separate
    deserve-to-win meter gives a second opinion on each close game.
-7. **Robustness:** other close-game definitions, other historical periods, rolling out-of-sample forecasts and
-   other model specifications, ending with a confidence scorecard.
+7. **Robustness:** other close-game definitions, other historical periods, a historical check using full-season
+   efficiency, each game removed from its own inputs, and other model specifications, ending with a confidence
+   scorecard.
 
 ## Findings
 
@@ -51,9 +52,9 @@ This project answers that with public NFL data only ([nflverse](https://github.c
 
 ### The short answer
 
-**A good team that won more close games than it can expect to repeat: about 11 wins of quality, plus about 3 from late-game results that history says don't carry over.**
+**A good team whose record ran ahead of its efficiency: points and efficiency both say about 11 wins, they won 14, and history says an 11-2 close-game record is hard to repeat.**
 
-**Repeatable quality:** an elite defence (#1 in success rate allowed, #1 in sack rate) and a mid-pack offence (#13 in EPA per play) made Denver 6th of 32 in efficiency: roughly an 11-win team, with a plausible range of 9–14. **Close-game execution:** 11-2 in one-score games, 3.5 wins more than a team this efficient would expect, earned in fourth quarters rather than through lucky bounces. **Heading into 2026:** the 10 most similar teams since 2010 averaged 9.7 wins the following year, and 9 of 10 won fewer games.
+**Repeatable quality:** an elite defence (#1 in success rate allowed, #1 in sack rate) and a mid-pack offence (#13 in EPA per play) made Denver 6th of 32 in efficiency: roughly an 11-win team, with a plausible range of 9–14. **Close games:** 11-2 in one-score games, 3.5 wins more than a team this efficient would expect. Denver played well late in 7 of the 11 close wins and the bounces didn't favour them, but the data can't split that gap between execution, coaching, opponents and chance. **Heading into 2026:** the 10 most similar teams since 2010 averaged 9.7 wins the following year, and 9 of 10 won fewer games.
 
 **What “luck” means here:** results that don't repeat from one season to the next. It doesn't mean the players did nothing right; winning a fourth quarter takes real plays. Section 9 measures the narrowest kind of luck, chance plays such as fumble recoveries and missed kicks, and those actually went against Denver.
 
@@ -153,17 +154,17 @@ Denver won 14, which is **+3.0** above the points estimate and **+3.0** above th
 
 11 expected wins is a point estimate, not proof that Denver were exactly an 11-win team. Three ways to put a range on it:
 
-**Points:** even a team that truly wins 65% of its games (its Pythagorean rate) finishes anywhere from 8 to 13 wins in 80% of 17-game seasons. **Efficiency:** the regression misses by about 1.5 wins per team-season, which gives an 80% range of 9.1–13.0. **Game by game:** each of Denver's 17 games is simulated from both teams' season-long efficiency and home field (fitted on 3,903 games, 2010–2024: a 0.1 gap in net EPA per play is worth about 5.0 points of margin, home field about 2.0, and results scatter by about 12 points around that; a game at a neutral site, such as Denver's week 6 game in London, gets no home-field edge either way).
+**Points:** even a team that truly wins 65% of its games (its Pythagorean rate) finishes between 8 and 13 wins (10th–90th percentile) over a 17-game season. **Efficiency:** the regression misses by about 1.5 wins per team-season, which gives an 80% range of 9.1–13.0. **Game by game:** each of Denver's 17 games is simulated from both teams' season-long efficiency and home field (fitted on 3,903 games, 2010–2024: a 0.1 gap in net EPA per play is worth about 5.0 points of margin, home field about 2.0, and results scatter by about 12 points around that; a game at a neutral site, such as Denver's week 6 game in London, gets no home-field edge either way).
 
-All three agree: **Denver's underlying level was roughly 9 to 14 wins**, and 14 sits at the top end, reached in 15% of simulated seasons. The game-by-game simulation is a little higher (11.7) than the other two because it accounts for Denver's schedule, which included several weak opponents.
+All three agree: **Denver's underlying level was roughly 9 to 14 wins**, and 14 sits at the top end: 14 or more wins happens in 15% of simulated seasons, and exactly 14 in 10%. Wins come in whole numbers, so a 10th–90th percentile range holds a little more than 80% of outcomes: 9–14 covers 91% of simulated seasons. The game-by-game simulation is a little higher (11.7) than the other two because it accounts for Denver's schedule, which included several weak opponents.
 
 *How to read the chart:* each bar is the share of simulated seasons ending with that many wins. The orange bar is what actually happened.
 
-*Corrected on 18 Dec 2026.* The simulation row first read 11.6 expected wins and a 14.5% chance of 14+, when the London game was counted as an away game for Denver.
+*Corrected on 18 Dec 2026.* The simulation row first read 11.6 expected wins and a 14.5% chance of 14 or more, when the London game was counted as an away game for Denver.
 
 ![Histogram of simulated win totals](figures/9_win_range.png)
 
-| Method | Expected wins | Middle 80% | Chance of 14+ |
+| Method | Expected wins | 10th–90th percentile | Chance of 14 or more |
 |---|---|---|---|
 | From points (Pythagorean) | 11.0 | 8–13 | 9.6% |
 | From efficiency (regression) | 11.0 | 9.1–13.0 | 5.3% |
@@ -215,7 +216,13 @@ Across the 11 close wins: Q4/OT defence **+26.1**, Q4/OT offence **+21.6**, Q1�
 
 *How to read the chart:* each row is one game. Coloured pieces to the right of zero helped Denver and pieces to the left hurt them. The white dot is the net.
 
+**Game by game, late play helped in 7 of the 11 close wins and hurt in the other 4** (second chart: the two Q4/OT buckets added together). The total is +47.7 EPA, and two games (Wk 5 @ PHI and Wk 7 vs NYG) supply 62% of it. The clearest exception is Wk 11 vs KC: Denver won with -6.2 late EPA, and special teams and kicks added +9.9.
+
+**How unusual is that?** By the same rules for every team, the winning side in the 2,018 one-score wins from 2010 to 2024 averaged -0.3 late EPA per game (winners are often protecting a lead, and only 48% of them were positive). Denver averaged **+4.3** across their 11, more than every one of the 9 teams in that period with 9 or more close wins (the best was IND 2012 at +2.9). These are games Denver won, so this shows how well they played late in them. It can't show that the edge is lasting.
+
 ![Stacked bar chart of EPA by phase for each close game](figures/4_what_decided_each_close_game.png)
+
+![Bar chart of Denver's fourth-quarter and overtime EPA in each close win](figures/12_late_epa_close_wins.png)
 
 ### 8. Close-game expectations, four ways
 
@@ -261,7 +268,7 @@ This kind of luck does not repeat. Across all teams, one season's chance-play lu
 
 **One caveat: overtime.** Win probability is unreliable in overtime once a team has scored (see the method notes), and 9 of Denver's chance plays in 2025 fall there, all in the week 13 game at Washington. Leaving them out moves the season total from -0.75 to **-0.64 wins** (24th of 32). Either way the bounces went against Denver, so the conclusion is the same.
 
-**Sensitivity check.** Replaying the 13 close games 20,000 times with every chance play redrawn at its normal rate, and everything else kept the same, gives an average of **10.2 close wins** (middle 80% of replays: 9 to 11). 11 or more happens in 41% of replays. This starts from the results that actually happened and only redraws the chance plays, so the 41% shows how sensitive the record is to bounces. It is not Denver's chance of going 11-2. The average is a little below 11 even though chance plays went slightly against Denver. That's because a game can't be more than won: when replayed bounces go Denver's way in a game they already won, nothing changes, but when they go the other way a win can turn into a loss.
+**Sensitivity check.** Replaying the 13 close games 20,000 times with every chance play redrawn at its normal rate, and everything else kept the same, gives an average of **10.2 close wins** (10th–90th percentile of replays: 9 to 11). 11 or more happens in 41% of replays. This starts from the results that actually happened and only redraws the chance plays, so the 41% shows how sensitive the record is to bounces. It is not Denver's chance of going 11-2. The average is a little below 11 even though chance plays went slightly against Denver. That's because a game can't be more than won: when replayed bounces go Denver's way in a game they already won, nothing changes, but when they go the other way a win can turn into a loss.
 
 *How to read the chart:* each bar is the win probability Denver gained (orange) or lost (blue) from chance plays in that game. A win would only count as "decided by luck" if its bar passed the +50 line.
 
@@ -444,7 +451,9 @@ The meter is kinder to Denver's 2025 than the efficiency models (12.8 deserved w
 
 **Different historical periods** (each season compared with the next). Close-game win % barely repeats for seasons 2002–2012 (r = 0.04, n = 352) and 2013–2024 (r = 0.11, n = 384). Teams that won at least 75% of 8+ close games fell from 80% to 57% the next year in the first period (21 teams) and from 82% to 51% in the second (33 teams).
 
-**Rolling, out-of-sample forecasts.** For every season from 2015 to 2025, the efficiency model was refitted using only earlier seasons and then used to predict that season. It misses by 1.2 wins on average. Its forecast for Denver 2025 was 11.0; only 2.2% of 320 team-seasons from 2015 to 2024 beat their forecast by 3.0 wins or more.
+**Historical check using full-season efficiency.** For every season from 2015 to 2025, the efficiency model was refitted using only earlier seasons and then applied to that season's own full-season efficiency. So it checks how well efficiency explains a team's wins; it is not a preseason forecast. It misses by 1.23 wins on average across 352 team-seasons (2015–2025). Its estimate for Denver 2025 was 11.0; 7 of 320 team-seasons from 2015 to 2024 (2.2%) beat their estimate by 3.0 wins or more.
+
+**Each game removed from its own inputs.** Model A in section 8 uses full-season efficiency, so every game helps to predict itself. Removing each of Denver's 13 close games from both teams' season averages barely moves the expectation (8.05 to 8.05 close wins). Doing the same for all 1,887 games the model is fitted on, and refitting, gives **7.6**. Denver won 11. Both versions still use later games from the same season, so this is a look-back check too.
 
 **Different model specifications.** Expected wins for Denver 2025: Net EPA per play 11.0; Offence and defence EPA separately 11.0; Net EPA + point differential 11.0; best-fitting Pythagorean exponent 11.4. The estimate barely moves.
 
@@ -463,7 +472,7 @@ The evidence on each side, then what the data shows clearly and what it can't se
 
 | Confidence | Finding | Evidence |
 |---|---|---|
-| High | Denver were a good team, but 14 wins overstated their underlying level. | Points and efficiency both say about 11 wins; 20,000 simulated seasons put the middle 80% at 9–14, and 14+ wins in 15%. Only 2.2% of team-seasons since 2015 beat an out-of-sample efficiency forecast by as much. |
+| High | Denver were a good team, but 14 wins overstated their underlying level. | Points and efficiency both say about 11 wins; 20,000 simulated seasons put the 10th–90th percentile range at 9–14, with 14 or more wins in 15%. Only 7 of 320 team-seasons from 2015 to 2024 (2.2%) beat an efficiency estimate fitted on earlier seasons by as much. |
 | High | An 11-2 one-score record is not a reliable baseline for future seasons. | Close-game win % barely repeats (r = 0.08); the 10 teams most like Denver 2025 won 49% of close games the next year and 9 of 10 won fewer games; the same coach and QB went 1-6 in close games in 2024. |
 | Moderate | Denver's fourth-quarter success was less repeatable than its overall efficiency. | Across teams, 4th-quarter defence repeats at r = 0.13 and QB late & close at r = 0.16, against 0.41 for efficiency. Adding last season's late-game numbers to a close-game model did not improve its predictions in a look-back test (log loss 0.68700 with them vs 0.68695 without; lower is better). |
 | Moderate | The underlying quality came mainly from the defence. | Defence ranked #1 in success rate allowed and #1 in red-zone TD rate allowed; the offence was #13 in EPA per play. |
@@ -474,7 +483,9 @@ The evidence on each side, then what the data shows clearly and what it can't se
 **Data.** nflverse schedules (2002–2026), play-by-play (2010–2026) and FTN charting
 (2022–2026), loaded with `nflreadpy`. Regular season unless stated. Relocated teams (OAK→LV, SD→LAC,
 STL→LA) keep one code so "next season" follows the franchise. All models are fitted on 2010–2024,
-so Denver 2025 is never used to fit the model that judges it.
+so Denver 2025 is never used to fit the model that judges it. The exact input files behind this release
+(SHA-256, row count and save time of each, plus the package versions) are listed in `outputs/manifests/data_2026-12-14_week14.json`; nflverse
+revises past seasons from time to time, so a rebuild from a fresh download can differ slightly.
 
 **Definitions.** One-score game: final margin of 8 points or fewer. EPA per play: passes and runs only
 (the standard nflverse filter). Net EPA per play = offence EPA/play − defence EPA/play allowed.
@@ -507,6 +518,10 @@ expected wins by +0.4.
 - Adding up win-probability changes treats each chance play as independent and assumes the rest of the game would
   have gone the same way. In reality teams change their play-calling after a big swing. The game simulation
   shares this assumption.
+- Some plays are counted under two kinds of luck. In Denver's 2025 close games that is 18 of
+  991 plays (16 under both “4th-down conversion” and “Interception luck”; 2 under both “Fumble recovery” and “Interception luck”). The replay draws each kind separately, so on those plays it can combine
+  outcomes that couldn't both happen. How much this moves the result, and in which direction, has not been
+  measured; a version that draws one outcome per play is planned.
 
 **Deserve-to-win cross-check.** Method and weights are from nfl_simulator v2.1.3 by dgrifka
 (MIT licence, https://github.com/dgrifka/nfl_simulator); the code here is a rebuild from its published formula. Plays counted: regular-season
@@ -555,6 +570,20 @@ problems below. Each is fixed, and where a number changed the figure first publi
 A second script, `verify.py`, now also checks the one-score game count and the home/away symmetry, which its earlier
 checks would not have caught.
 
+**19 Dec 2026. Wording and checks after a second outside review. No published figure changed.**
+
+- **Headline.** It no longer says the roughly 3 extra wins came from late-game results. The gap between 14 wins and
+  about 11 expected is real, but the data can't split it between execution, coaching, opponents and chance. It
+  first read: "A good team that won more close games than it can expect to repeat: about 11 wins of quality, plus about 3 from late-game results that history says don't carry over."
+- **Section 18.** "Rolling, out-of-sample forecasts" is now "historical check using full-season
+  efficiency", because each season's own efficiency is the input. Both sample sizes are shown.
+- **Ranges.** "Middle 80%" is now "10th–90th percentile", since whole-number ranges hold a little more than 80%,
+  and "14 or more" is kept apart from "exactly 14".
+- **Added.** Late-game EPA in each close win with a league benchmark (section 7); a check that removes
+  each game from its own inputs (section 18); a note that some plays count under two kinds of luck
+  (method notes); and a record of the exact input files behind each release.
+- **Rebuilding from saved data** now stops if a file is missing, instead of downloading a newer one.
+
 <!-- FINDINGS:END -->
 
 ## Reproduce it
@@ -565,6 +594,10 @@ python -m venv .venv
 .venv/Scripts/python analysis.py                           # --refresh re-downloads; --cached never downloads
 .venv/Scripts/python verify.py                             # independent check of the headline figures
 ```
+
+Each release records the exact input files it was built from (SHA-256, row count and save time of every file, plus
+package versions) in `outputs/manifests/`. nflverse revises past seasons from time to time, so a fresh download can
+give slightly different figures; `--cached` rebuilds from the files already saved and stops if one is missing.
 
 The first run downloads about 17 seasons of play-by-play (a few hundred MB) and caches slimmed copies in
 `data/raw/` (git-ignored). The script then writes:
