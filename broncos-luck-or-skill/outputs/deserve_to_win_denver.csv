@@ -29,3 +29,4 @@ game_id,season,week,game,result,den_pts,opp_pts,one_score,deserve_to_win,deserve
 2026_12_DEN_PIT,2026,12,Wk 12 @ PIT,L,5,27,False,0.062,-14.722
 2026_13_MIA_DEN,2026,13,Wk 13 vs MIA,W,41,10,False,0.957,16.125
 2026_14_DEN_NYJ,2026,14,Wk 14 @ NYJ,W,24,22,True,0.819,7.713
+2026_15_DEN_LV,2026,15,Wk 15 @ LV,W,31,30,True,0.645,3.78

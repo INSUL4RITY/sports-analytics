@@ -1,9 +1,9 @@
 {
-  "cutoff": "2026 games played up to 13 Dec 2026 (Denver through week 14, league through week 13); data pulled 14 Dec 2026",
-  "updated": "updated 14 Dec 2026 (Denver through week 14)",
-  "last_week": 14,
-  "last_game": "2026-12-13",
-  "data_pulled": "2026-12-14",
+  "cutoff": "2026 games played up to 21 Dec 2026 (Denver through week 15); data pulled 22 Dec 2026",
+  "updated": "updated 22 Dec 2026 (Denver through week 15)",
+  "last_week": 15,
+  "last_game": "2026-12-21",
+  "data_pulled": "2026-12-22",
   "verdict": "A good team whose record ran ahead of its efficiency: points and efficiency both say about 11 wins, they won 14, and history says an 11-2 close-game record is hard to repeat.",
   "checks": [
     {
@@ -314,36 +314,36 @@
     "den_luck_2025_excl_ot": -0.6361550934894487,
     "den_luck_rank_2025_excl_ot": 24,
     "n_ot_untied_den_2025": 9,
-    "den_luck_close_games": 1.4512793655210185,
+    "den_luck_close_games": 1.0985547847761667,
     "n_decided_by_luck": 0,
     "luck_year_to_year_r": 0.005305253370391745,
     "luck_pairs": 96,
     "n_chance_plays_den_2025": 1309,
     "simulation": {
-      "expected_wins": 5.2088,
-      "n_games": 7,
-      "p10": 4.0,
-      "p90": 7.0,
+      "expected_wins": 6.17475,
+      "n_games": 8,
+      "p10": 5.0,
+      "p90": 8.0,
       "p_11_or_more": 0.0,
       "dist": {
-        "1": 0.0006,
-        "2": 0.00825,
-        "3": 0.05685,
-        "4": 0.18225,
-        "5": 0.33395,
-        "6": 0.3043,
-        "7": 0.1138
+        "2": 0.001,
+        "3": 0.009,
+        "4": 0.06205,
+        "5": 0.1874,
+        "6": 0.33315,
+        "7": 0.29755,
+        "8": 0.10985
       }
     }
   },
   "span_2024_2026": {
-    "os_wins": 19.0,
-    "os_games": 27,
-    "exp": 15.318628383808353,
-    "p_at_least": 0.1067523582361767
+    "os_wins": 20.0,
+    "os_games": 28,
+    "exp": 15.858656223686436,
+    "p_at_least": 0.08039807024203291
   },
   "live": {
-    "p_all_close_wins": 0.011655000817382648
+    "p_all_close_wins": 0.006295117413290272
   },
   "denver_by_season": [
     {
@@ -411,24 +411,24 @@
     },
     {
       "season": 2026,
-      "games": 13,
-      "wins": 10.0,
-      "record": "10-3",
-      "pf": 306.0,
-      "pa": 269.0,
-      "pyth_wins": 7.4850043083527105,
-      "epa_wins": 7.208046479716549,
-      "net_epa": 0.035357978564296066,
-      "net_epa_rank": 11,
-      "os_games": 7,
-      "os_wins": 7.0,
-      "os_record": "7-0",
-      "exp_os_pct": 0.5294043099356256,
-      "exp_os_wins": 3.705830169549379,
-      "q4_net": 0.1549318976944629,
+      "games": 14,
+      "wins": 11.0,
+      "record": "11-3",
+      "pf": 337.0,
+      "pa": 299.0,
+      "pyth_wins": 7.98581252591706,
+      "epa_wins": 7.798826379256501,
+      "net_epa": 0.03706052430234653,
+      "net_epa_rank": 12,
+      "os_games": 8,
+      "os_wins": 8.0,
+      "os_record": "8-0",
+      "exp_os_pct": 0.5307322511784329,
+      "exp_os_wins": 4.245858009427463,
+      "q4_net": 0.18074888943123812,
       "q4_rank": 4,
-      "luck": 1.134235540182368,
-      "luck_rank": 3
+      "luck": 0.7794586050443811,
+      "luck_rank": 4
     }
   ],
   "win_ranges": {
@@ -631,22 +631,22 @@
     {
       "confidence": "Still uncertain",
       "finding": "How the roughly 3 extra wins split between chance, coaching, quarterback execution and other situational factors.",
-      "evidence": "Chance plays explain none of them (they went slightly against Denver), but the data can't separate repeatable late-game skill from a hot streak in one season; the 2026 start (7-0 in close games) is too short to settle it."
+      "evidence": "Chance plays explain none of them (they went slightly against Denver), but the data can't separate repeatable late-game skill from a hot streak in one season; the 2026 start (8-0 in close games) is too short to settle it."
     }
   ],
   "live_detail": {
-    "games": 13,
-    "week": 14,
-    "off_rank": 16,
+    "games": 14,
+    "week": 15,
+    "off_rank": 15,
     "def_rank": 10,
-    "luck": 1.134235540182368,
-    "luck_rank": 3,
+    "luck": 0.7794586050443811,
+    "luck_rank": 4,
     "luck_teams": 32,
     "close_by_type": {
-      "4th-down outcomes": 0.3356094091412587,
-      "interception-worthy throws": 0.6663299101259674,
-      "fumble recoveries": 0.27114065451118335,
-      "opponents' kicks": 0.17819939174260907
+      "4th-down outcomes": 0.3265272622737924,
+      "interception-worthy throws": 0.425316279110483,
+      "fumble recoveries": 0.22716690501239556,
+      "opponents' kicks": 0.11954433837949582
     }
   },
   "prereg": {
@@ -656,12 +656,12 @@
     "alpha": 0.1,
     "luck_max": 0.5,
     "min_games": 4,
-    "n": 1,
-    "wins": 1,
-    "p_tail": 0.52,
-    "luck": -0.2586230546712265,
+    "n": 2,
+    "wins": 2,
+    "p_tail": 0.27040000000000003,
+    "luck": -0.6104261105407585,
     "status": "pending",
-    "games_left": 4,
+    "games_left": 3,
     "known_close": 6,
     "thresholds": {
       "4": 4,
@@ -674,9 +674,9 @@
       "4": 4,
       "5": 5
     },
-    "close_games_needed": 3,
+    "close_games_needed": 2,
     "league_one_score_share": 0.5201127337945171,
-    "p_enough_games": 0.34325912077947524
+    "p_enough_games": 0.5301528286027343
   },
   "comeback_baseline": {
     "share_trailed_q4": 0.44598612487611494,
@@ -695,21 +695,21 @@
         "close_better_side": 11
       },
       "2026": {
-        "games": 13,
-        "wins": 10,
-        "deserved_wins": 6.141347871694665,
-        "close_games": 7,
-        "close_wins": 7,
-        "close_deserved_wins": 3.288267640325014,
-        "close_better_side": 3
+        "games": 14,
+        "wins": 11,
+        "deserved_wins": 6.786596557276766,
+        "close_games": 8,
+        "close_wins": 8,
+        "close_deserved_wins": 3.933516325907115,
+        "close_better_side": 4
       }
     },
     "example_rebuilt": 0.7691204817661877,
     "example_published": 0.749
   },
   "scale": {
-    "games": 6706,
-    "plays": 764062
+    "games": 6723,
+    "plays": 766826
   },
   "late_game_benchmark": {
     "n_wins": 2018,
@@ -761,8 +761,8 @@
     "slope_refit": 2.5724558867043714
   },
   "data_manifest": {
-    "file": "outputs/manifests/data_2026-12-14_week14.json",
+    "file": "outputs/manifests/data_2026-12-22_week15.json",
     "files": 26,
-    "rows": 1122090
+    "rows": 1132832
   }
 }

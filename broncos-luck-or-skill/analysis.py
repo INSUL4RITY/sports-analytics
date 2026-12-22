@@ -3280,6 +3280,12 @@ background:var(--soft);cursor:zoom-in}
 .lb-close{position:fixed;top:10px;right:12px;width:44px;height:44px;border:1px solid var(--line-strong);border-radius:22px;background:var(--soft-2);
 color:var(--ink);font-size:28px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.3)}
 .lb-hint{position:fixed;top:20px;left:16px;right:70px;margin:0;color:#fff;font-size:13px;opacity:.85}
+/* Desktop: tables, tiles and boxes use 928px; running text keeps its 728px line; a chart grows only while
+   it still fits on one screen: --hw is its height over its width, set on each figure by chart_html() */
+@media(min-width:1000px){main{max-width:960px}
+main>p,section>p,section>ul,section>ol,details>p,details>ul,details>ol,h1,figcaption{max-width:728px}
+main>p.note,section>p.note,.score{max-width:none;padding-right:calc(100% - 728px)}
+figure{max-width:clamp(728px,calc(94vh / var(--hw,1)),928px)}}
 """
 
 
@@ -3418,9 +3424,11 @@ def chart_html(name: str, alt: str, lazy: bool = True) -> str:
     """A chart that opens full size in an overlay (plain link without JS); phone version on narrow screens."""
     phone = name.replace(".png", "_phone.png")
     load = ' loading="lazy"' if lazy else ""
+    head = (FIG / name).read_bytes()[16:24]   # width and height from the PNG header
+    hw = int.from_bytes(head[4:], "big") / int.from_bytes(head[:4], "big")
     a = (f'href="img/{name}" data-full data-phone="img/{phone}" data-alt="{_h.escape(alt)}" '
          f'aria-label="Enlarge chart: {_h.escape(alt)}"')
-    return (f'<figure><a {a}><picture>'
+    return (f'<figure style="--hw:{hw:.2f}"><a {a}><picture>'
             f'<source media="(max-width: 600px)" srcset="img/{phone}">'
             f'<img src="img/{name}" alt="{_h.escape(alt)}"{load}></picture></a>'
             f'<figcaption><a {a}>Enlarge chart</a></figcaption></figure>')
