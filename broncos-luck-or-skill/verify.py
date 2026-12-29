@@ -181,6 +181,14 @@ needed = ({"schedules.parquet", "injuries_2025.parquet", "meter_2025.parquet", "
           | {f"pbp_{y}.parquet" for y in range(2010, 2027)} | {f"ftn_{y}.parquet" for y in range(2022, 2027)})
 check("inputs the analysis reads that the manifest leaves out", len(needed - {f["file"] for f in man["files"]}), 0)
 
+# nflverse rebuilt its models in December 2026: the play-by-play and deserve-to-win files of a season must be on the
+# same version, or their EPA differs on almost every play.
+gap = 0
+for y in (2025, 2026):
+    e1, e2 = (pd.read_parquet(RAW / f"{k}_{y}.parquet", columns=["epa"]).epa for k in ("pbp", "meter"))
+    gap += int((e1 - e2).abs().gt(1e-6).sum()) if len(e1) == len(e2) else 10 ** 6
+check("plays whose EPA differs between a season's two files", gap, 0)
+
 # ---- Rolling forecasts: each season predicted from earlier seasons only
 gaps = []
 for y in range(2015, 2026):

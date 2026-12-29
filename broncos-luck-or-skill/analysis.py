@@ -84,6 +84,30 @@ REVISION = {
     "verdict_before": ("A good team that won more close games than it can expect to repeat: about 11 wins of "
                        "quality, plus about 3 from late-game results that history says don't carry over."),
 }
+# nflverse rebuilt its EP/EPA and WP models in December 2026. From the week 13 update (8 Dec) the page compared 2026 on
+# the new models with 2010-2025 on the old ones, so on this date every season moved to the new version. Both columns
+# are frozen: "before" as published on 22 Dec, "after" the same week-15 build with only the play-by-play version changed.
+DATA_UPDATE = {
+    "date": "29 Dec 2026", "mixed_from": "8 Dec 2026", "last_release": "22 Dec 2026", "commit": "b0fbbb7",
+    "epa_wins": ("11.0", "10.9"), "drop": ("0.060", "0.044"),
+    "rows": [
+        ("Expected wins from efficiency, 2025", "11.0", "10.9"),
+        ("Net EPA per play, 2025", "+0.097 (#6)", "+0.081 (#6)"),
+        ("Net EPA per play, 2024", "+0.108 (#8)", "+0.091 (#8)"),
+        ("EPA rank 2025, offence / defence", "#13 / #8", "#14 / #7"),
+        ("14 or more wins in the season simulation", "14.7%", "14.2%"),
+        ("11-2 or better at Denver's expected rate", "4.2%", "4.0%"),
+        ("Team-seasons beating their estimate by as much", "7 of 320 (2.2%)", "6 of 320 (1.9%)"),
+        ("Q4/OT EPA in the 11 close wins, defence / offence", "+26.1 / +21.6", "+18.4 / +20.5"),
+        ("Special teams and kicks EPA in the 11 close wins", "-6.1", "+1.6"),
+        ("Late EPA per close win, 2025", "+4.3", "+3.5"),
+        ("Chance-play luck, 2025 (wins)", "-0.75 (#25)", "-0.78 (#26)"),
+        ("Chance-play luck, 2024 (wins)", "+1.44 (#4)", "+1.64 (#4)"),
+        ("Fall in net EPA per play, 2025 to 2026 (week 15)", "0.060", "0.044"),
+        ("Q4/OT net EPA per play, 2025 to 2026 (week 15)", "+0.218 to +0.181", "+0.179 to +0.181"),
+        ("Chance-play luck, 2026 to week 15 (wins)", "+0.78 (#4)", "+0.87 (#3)"),
+    ],
+}
 ONE_SCORE = 8                    # a one-score game is decided by 8 points or fewer
 PYTH_EXP = 2.37                  # standard NFL Pythagorean exponent
 HIST_FIRST = 2002                # first season of the 32-team era
@@ -304,10 +328,10 @@ def ot_untied(df: pd.DataFrame) -> pd.Series:
 def wp_reliable(df: pd.DataFrame):
     """Which rows have a usable nflverse win probability, before and after the play.
 
-    nflverse's win-probability model predates the overtime rule that gives both teams the ball. Once a
-    team has scored in overtime its numbers stop making sense (it has shown a team at 8% while leading
-    by 7), so those rows are left out. The 'after' value of an overtime score that doesn't end the
-    game (the first-possession score) is unusable for the same reason.
+    Overtime rows after a team has scored are left out, and so is the 'after' value of an overtime score that
+    doesn't end the game. The rule was set when nflverse's model predated the overtime rule that gives both teams
+    the ball (it showed a team at 8% while leading by 7). Its December 2026 model fixes that. The rule is kept so
+    the method stays the same, and because the stand-in model used for chance plays still doesn't know the rule.
     """
     ot = df.qtr >= 5
     pre_ok = ~ot_untied(df)
@@ -816,7 +840,7 @@ def luck_tables(c: pd.DataFrame, games: pd.DataFrame, tg: pd.DataFrame):
            "dist": {int(k): float(v) for k, v in pd.Series(wins).value_counts(normalize=True).sort_index().items()}}
     cur = by_season[by_season.season == SEASON].sort_values("luck", ascending=False).reset_index(drop=True)
     den_season = den[den.season_type == "REG"]
-    # Sensitivity: the same totals without overtime plays after a score, where win probability is unreliable
+    # Sensitivity: the same totals without overtime plays after a score, where the stand-in model is least reliable
     cur_x = (reg[(reg.season == SEASON) & ~reg.ot_untied].groupby("team").luck.sum()
              .sort_values(ascending=False).reset_index())
     summary = {
@@ -2288,6 +2312,7 @@ import re           # noqa: E402
 import html as _h   # noqa: E402
 
 REPO_URL = "https://github.com/INSUL4RITY/sports-analytics"
+ORIGINALS_URL = f"{REPO_URL}/blob/{DATA_UPDATE['commit']}/broncos-luck-or-skill/README.md"
 PAGE_URL = "https://insul4rity.github.io/sports-analytics/broncos-luck-or-skill/"
 
 
@@ -2526,8 +2551,8 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         "loss if the chance plays had gone at normal rates.",
         f"This kind of luck does not repeat. Across all teams, one season's chance-play luck predicts the next with "
         f"r = {luck['luck_year_to_year_r']:.2f} (2022–2025, n = {luck['luck_pairs']} pairs).",
-        f"**One caveat: overtime.** Win probability is unreliable in overtime once a team has scored (see the "
-        f"method notes), and {luck['n_ot_untied_den_2025']} of Denver's chance plays in {SEASON} fall there, all in "
+        f"**One caveat: overtime.** The stand-in model behind this measure is least reliable in overtime once a team "
+        f"has scored (see the method notes), and {luck['n_ot_untied_den_2025']} of Denver's chance plays in {SEASON} fall there, all in "
         f"the week 13 game at Washington. Leaving them out moves the season total from {luck['den_luck_2025']:+.2f} "
         f"to **{luck['den_luck_2025_excl_ot']:+.2f} wins** ({ordinal(luck['den_luck_rank_2025_excl_ot'])} of 32). "
         + ("Either way the bounces went against Denver, so the conclusion is the same."
@@ -2611,7 +2636,7 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
     pf25 = R["prof"].set_index(["side", "metric"])
     off25, def25 = int(pf25.loc[("Offence", "epa"), "rank_2025"]), int(pf25.loc[("Defence", "epa"), "rank_2025"])
     S.append(dict(id="live", title=f"{LIVE} check: testing the finding on new data", paras=[
-        f"Everything else on this page is about {SEASON} and stays as it was written. This section tests the main finding "
+        f"Everything else on this page is about {SEASON} and changes only through dated corrections. This section tests the main finding "
         f"(close-game records don't carry over) on {LIVE}, a season the analysis had never seen. If {SEASON}'s "
         f"close-game record were the team's true level, Denver should keep winning most close games. If it was "
         "mostly results that don't repeat, their record should drift back toward what their efficiency predicts.",
@@ -2637,6 +2662,8 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
         f"{lx['luck_teams']}; in 2025 it was {luck['den_luck_2025']:+.2f} (#{luck['den_luck_rank_2025']}). Replaying "
         f"the close games with chance plays at normal rates gives about "
         f"{luck26['simulation']['expected_wins']:.1f} wins out of {len(g26)}. " + comeback26,
+        f"*Data version:* {SEASON} and {LIVE} are both on nflverse's December 2026 models, so they compare like for "
+        f"like (see the note in section {N['trajectory']}).",
         f"Across 2024–{LIVE} (same coach and QB), Denver are {record(span['os_wins'], span['os_games'])} in one-score "
         f"games against {span['exp']:.1f} expected. The chance of {span['os_wins']:.0f} or more at their expected "
         f"rates is {pct(span['p_at_least'], 1)}.",
@@ -2690,7 +2717,10 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
          "as often in both."),
         f"**Latest close game:** {last.game} ({last.result} {last.den_pts}-{last.opp_pts}). Deserve-to-win "
         f"{pct(last.deserve_to_win)}, chance-play luck {100 * last.luck_total:+.0f} points of win probability, so "
-        + ("Denver played well enough to win and the bounces went against them."
+        + (("Denver had the better of the play and the bounces helped, but they still lost."
+            if last.luck_total > 0 else "Denver had the better of the play but the bounces went against them.")
+           if last.result == "L" and last.deserve_to_win > 0.5 else
+           "Denver played well enough to win and the bounces went against them."
            if last.deserve_to_win > 0.5 and last.luck_total < 0 else
            "Denver played well enough to win and the bounces helped too."
            if last.deserve_to_win > 0.5 else
@@ -2710,6 +2740,11 @@ def build_sections(F, den, games, sig, seasons, hs, binom, luck, luck26, span, l
     ], table=mtab))
     S.append(dict(id="trajectory", title=f"Three seasons side by side: 2024 to {LIVE}", paras=[
         trajectory_para,
+        f"**Data versions.** In December 2026 nflverse rebuilt its EPA and win-probability models. All three seasons "
+        f"here now use the new version. From {DATA_UPDATE['mixed_from']} to {DATA_UPDATE['date']} this page compared "
+        f"{LIVE} on the new version with earlier seasons on the old one, which overstated Denver's fall in net EPA "
+        f"per play since {SEASON}: {DATA_UPDATE['drop'][0]} instead of {DATA_UPDATE['drop'][1]} through week 15. The "
+        "Corrections section lists what changed.",
         "*How to read the chart:* each dot is one game. A dot above zero means Denver out-played the opponent "
         "per play. The solid line smooths the last five games so a trend is easier to see; the dashed line is the "
         "season average. The orange and blue dots are the close games; they sit in the middle of the range rather "
@@ -3104,7 +3139,9 @@ def method_md(wp_stats: dict, pc: dict, pyth_wins: float, ov: dict, manifest: st
 STL→LA) keep one code so "next season" follows the franchise. All models are fitted on {FIT.start}–{FIT.stop - 1},
 so Denver 2025 is never used to fit the model that judges it. The exact input files behind this release
 (SHA-256, row count and save time of each, plus the package versions) are listed in `{manifest}`; nflverse
-revises past seasons from time to time, so a rebuild from a fresh download can differ slightly.
+revises past seasons from time to time, so a rebuild from a fresh download can differ slightly. Every season here uses
+the expected-points and win-probability models nflverse released in December 2026 (see the correction of
+{DATA_UPDATE['date']}).
 
 **Definitions.** One-score game: final margin of 8 points or fewer. EPA per play: passes and runs only
 (the standard nflverse filter). Net EPA per play = offence EPA/play − defence EPA/play allowed.
@@ -3119,10 +3156,10 @@ expected wins by {pc['den_best'] - pyth_wins:+.1f}.
   nflverse's WP from the game state ({WP_TRAIN.start}–{WP_TRAIN.stop - 1} plays, gradient boosting). Tested on
   every 2025 play (n = {wp_stats['n_test']:,}), it differs from nflverse's own WP by {wp_stats['mae_pts']:.1f}
   percentage points on average (90% of plays within {wp_stats['p90_err_pts']:.1f}).
-- **Overtime after a score is the exception.** nflverse's WP model predates the rule that gives both teams the
-  ball in overtime, and once a team has scored there its numbers stop making sense (it showed Denver at 8% while
-  leading Washington by 7). On those {wp_stats['n_ot_untied']} plays in 2025 the stand-in model and nflverse
-  disagree by {wp_stats['ot_untied_mae_pts']:.0f} points on average. So "lowest win chance", the win-probability
+- **Overtime after a score is the exception.** The stand-in model isn't told the rule that gives both teams the
+  ball in overtime. On the {wp_stats['n_ot_untied']} plays in 2025 after a team had scored there, it and nflverse
+  disagree by {wp_stats['ot_untied_mae_pts']:.0f} points on average. (nflverse's own earlier model had the same gap,
+  and showed Denver at 8% while leading Washington by 7; its December 2026 model fixes that.) So "lowest win chance", the win-probability
   charts and the biggest-swing plays leave those moments out, and the luck total is reported with and without them.
 - The alternative outcome is placed simply: a lost fumble gives the other team the ball at the same spot;
   an interception happens at the target spot with no return; a missed kick gives the ball back at the spot of
@@ -3183,7 +3220,10 @@ def write_readme(S, F, method: str):
             body.append(f"**{s['table2'][0]}**\n")
             body.append(md_table(s["table2"][1]) + "\n")
     body.append(method)
-    body.append("### Corrections\n\n" + corrections_md())
+    text, table, notes = data_update_md()
+    body.append("### Corrections\n\n" + text + "\n\n" + md_table(table) + "\n\n" + notes + "\n- **Original tables.** Every "
+                f"table and figure as published on {DATA_UPDATE['last_release']} is kept [here]({ORIGINALS_URL}).\n\n"
+                + corrections_md())
     readme = ROOT / "README.md"
     text = readme.read_text(encoding="utf-8")
     start, end = "<!-- FINDINGS:START -->", "<!-- FINDINGS:END -->"
@@ -3341,12 +3381,35 @@ def live_callout(F: dict) -> str:
 
 
 def correction_callout() -> str:
-    """One-line pointer to the correction, for the top of the page."""
-    c = CORRECTION
-    return (f"**Correction, {c['date']}:** an outside review found an error in how the close-game models in section "
+    """Short pointer to the corrections, newest first, for the top of the page."""
+    c, d = CORRECTION, DATA_UPDATE
+    return (f"**Correction, {d['date']}:** nflverse rebuilt its EPA and win-probability models, and this page had "
+            f"been comparing {LIVE} on the new version with earlier seasons on the old one. Every season now uses the "
+            f"new version: Denver's {SEASON} estimate moved from {d['epa_wins'][0]} to {d['epa_wins'][1]} wins. "
+            f"**Correction, {c['date']}:** an outside review found an error in how the close-game models in section "
             f"{SECTION_ORDER.index('closemodels')} handled home and away games. It is fixed: Denver's expected close "
             f"wins there moved from {c['closemodels_range'][0]} to {c['closemodels_range'][1]} of 13. The main "
-            "conclusion is unchanged.")
+            "conclusion is unchanged by either.")
+
+
+def data_update_md() -> tuple[str, pd.DataFrame, str]:
+    """The data-version correction: text, before/after table, and the closing notes."""
+    d, n = DATA_UPDATE, SECTION_ORDER.index
+    text = f"""**{d['date']}. Every season moved to one version of nflverse's models.** In December 2026 nflverse rebuilt
+its expected-points (EPA) and win-probability models and re-released past seasons. From {d['mixed_from']} this page
+compared {LIVE} on the new version with 2010–2025 on the old one. That overstated the fall in Denver's efficiency since
+{SEASON}, and made their fourth-quarter play through week 15 look worse than in {SEASON} when it was level. Every season now uses the new
+version, which also includes nflverse's small fixes to older plays. The main conclusion is unchanged: about 11 wins of
+quality against 14 actual."""
+    table = pd.DataFrame(d["rows"], columns=["Figure", f"As published {d['last_release']}", "New version"])
+    notes = f"""- **One finding changed (sections {n('offdef')} and {n('decided')}).** Late in the 11 close wins, the offence
+  added slightly more than the defence. On the old version it was the other way round.
+- **The {LIVE} test (section {n('live')}).** The thresholds written down on {PREREG['written']} are unchanged.
+- **Overtime (method notes).** The old win-probability model misjudged overtime after a score. The new one doesn't,
+  so the reason given for leaving those plays out has been updated. The rule itself is the same.
+- **Both columns use the same games** (through week 15), so the table shows only the effect of the version. New games
+  added since then are not a correction."""
+    return text, table, notes
 
 
 def corrections_md() -> str:
@@ -3410,7 +3473,8 @@ def recruiter_brief(F: dict) -> str:
                                f"{LIVE} was written down before the games it judges. A second script recomputes the "
                                "headline figures independently, and one command rebuilds every number, chart and "
                                f"this page. Two outside reviews led to a dated correction on {CORRECTION['date']} "
-                               f"and tighter wording on {REVISION['date']}."),
+                               f"and tighter wording on {REVISION['date']}; a change to nflverse's models led to a "
+                               f"second correction on {DATA_UPDATE['date']}."),
         ("Built with", "Python (pandas, NumPy, scikit-learn, matplotlib). Code written with Claude Code, an AI "
                        "coding assistant; I set the questions, the validation design and the tests, and checked "
                        "every result."),
@@ -3496,8 +3560,9 @@ def write_page(S, F, den, binom, method: str):
         (f"{den.pyth_wins:.1f}", "wins expected from points scored and allowed"),
         (f"{k_os}-{n_os - k_os}", "in one-score games (8 points or fewer)"),
     ]
+    du_text, du_table, du_notes = data_update_md()
     quick = [("#games", f"Explore all {n_os} close games"), ("#brief", "Project summary for recruiters"),
-             ("#corrections", f"Correction of {CORRECTION['date']}")]
+             ("#corrections", f"Correction of {DATA_UPDATE['date']}")]
     parts = []
     for s in S:
         if s["id"] == "verdict":
@@ -3563,7 +3628,7 @@ say about their true level heading into {LIVE}?</p>
 <p class="note live">{bold_md_to_html(live_callout(F))} <a href="#live">See section {SECTION_ORDER.index('live')}.</a></p>
 <nav class="quick" aria-label="Shortcuts">{''.join(f'<a href="{h}">{_h.escape(t)}</a>' for h, t in quick)}</nav>
 {recruiter_brief(F)}
-<p class="note">{bold_md_to_html(correction_callout())} <a href="#corrections">See the correction.</a></p>
+<p class="note">{bold_md_to_html(correction_callout())} <a href="#corrections">See the corrections.</a></p>
 <p class="note">{bold_md_to_html(verdict['paras'][2])}</p>
 <nav class="toc" aria-label="Contents"><p class="toc-h">Contents</p><ul>{''.join(
     f'<li><a href="#{s["id"]}">{_h.escape(s["title"])}</a></li>' for s in S if s["id"] != "verdict")}
@@ -3571,7 +3636,12 @@ say about their true level heading into {LIVE}?</p>
 <li><a href="#corrections">Corrections</a></li></ul></nav>
 {''.join(parts)}
 <section id="method">{md_block_to_html(method)}</section>
-<section id="corrections">{md_block_to_html("### Corrections" + chr(10) + chr(10) + corrections_md())}</section>
+<section id="corrections">{md_block_to_html("### Corrections" + chr(10) + chr(10) + du_text)}
+{html_table(du_table, label="Figures before and after the data-version correction")}
+{md_block_to_html(du_notes)}
+<p><strong>Original tables:</strong> every table and figure as published on {DATA_UPDATE['last_release']} is
+<a href="{ORIGINALS_URL}">kept on GitHub</a>.</p>
+{md_block_to_html(corrections_md())}</section>
 <footer>Analysis by {AUTHOR}. Data: <a href="https://github.com/nflverse">nflverse</a> (schedules, play-by-play,
 FTN charting) via the nflreadpy Python package. Deserve-to-win method and weights:
 <a href="{METER['url']}">nfl_simulator</a> by dgrifka. Analysis, charts and page are reproduced by <code>analysis.py</code>.

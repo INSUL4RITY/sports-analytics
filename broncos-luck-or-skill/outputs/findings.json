@@ -1,9 +1,9 @@
 {
-  "cutoff": "2026 games played up to 21 Dec 2026 (Denver through week 15); data pulled 22 Dec 2026",
-  "updated": "updated 22 Dec 2026 (Denver through week 15)",
-  "last_week": 15,
-  "last_game": "2026-12-21",
-  "data_pulled": "2026-12-22",
+  "cutoff": "2026 games played up to 28 Dec 2026 (Denver through week 16); data pulled 29 Dec 2026",
+  "updated": "updated 29 Dec 2026 (Denver through week 16)",
+  "last_week": 16,
+  "last_game": "2026-12-28",
+  "data_pulled": "2026-12-29",
   "verdict": "A good team whose record ran ahead of its efficiency: points and efficiency both say about 11 wins, they won 14, and history says an 11-2 close-game record is hard to repeat.",
   "checks": [
     {
@@ -62,28 +62,28 @@
     "os_win_pct": 0.8461538461538461,
     "pyth_pct": 0.6462004822139266,
     "pyth_wins": 10.985408197636751,
-    "off_epa": 0.03736567001114417,
-    "def_epa": -0.0600237430999631,
-    "net_epa": 0.09738941311110727,
-    "epa_wins": 11.032542618798503,
-    "exp_os_pct": 0.5777872099918322,
+    "off_epa": 0.040598275381244116,
+    "def_epa": -0.04021648582173841,
+    "net_epa": 0.08081476120298253,
+    "epa_wins": 10.942874459217462,
+    "exp_os_pct": 0.5755011776442498,
     "wins_over_pyth": 3.014591802363249,
-    "wins_over_epa": 2.9674573812014966,
-    "os_wins_over_exp": 3.488766270106181
+    "wins_over_epa": 3.057125540782538,
+    "os_wins_over_exp": 3.518484690624753
   },
   "net_epa_rank": 6,
   "wins_over_epa_rank": 1,
   "models": {
     "epa_win_model": {
-      "intercept": 0.5005954716844078,
-      "slope": 1.5235498274309978,
-      "r2": 0.7779472901804763,
+      "intercept": 0.5006272892845748,
+      "slope": 1.7703598474677205,
+      "r2": 0.7835966491134047,
       "n": 480
     },
     "epa_os_model": {
-      "intercept": 0.5018260094245377,
-      "slope": 0.7799739020978981,
-      "r2": 0.18557133012102633,
+      "intercept": 0.5018321833132214,
+      "slope": 0.9115784447595391,
+      "r2": 0.18880578085804012,
       "n": 480,
       "team_games": 4060,
       "games": 2030
@@ -100,8 +100,8 @@
   },
   "binomial": {
     "coin": 0.01123046875,
-    "expected": 0.041709931105027305,
-    "p_hat": 0.5777872099918322
+    "expected": 0.04028080322748554,
+    "p_hat": 0.5755011776442498
   },
   "history": {
     "n_big": 10,
@@ -139,39 +139,39 @@
       }
     ]
   },
-  "q4_total_epa_close_wins": 47.69935346421961,
-  "to_st_total_epa_close_wins": -16.197777524262616,
+  "q4_total_epa_close_wins": 38.94583878709501,
+  "to_st_total_epa_close_wins": -6.3085238705063755,
   "signals": [
     {
       "metric": "net_epa",
       "label": "Overall efficiency (net EPA per play)",
-      "den_2025": 0.09738941311110727,
-      "league_avg_2025": -0.0008415492621755751,
+      "den_2025": 0.08081476120298253,
+      "league_avg_2025": -0.0006460296799192418,
       "den_rank_2025": 6,
       "teams": 32,
-      "year_to_year_r": 0.4096943212708775,
+      "year_to_year_r": 0.4091894006106474,
       "n_pairs": 448,
       "repeats": "Repeats"
     },
     {
       "metric": "q4_def_epa",
       "label": "4th-quarter defence (EPA allowed per play)",
-      "den_2025": -0.15949661418243555,
-      "league_avg_2025": -0.011553436277126568,
+      "den_2025": -0.12313707571169791,
+      "league_avg_2025": -0.000876302928275256,
       "den_rank_2025": 4,
       "teams": 32,
-      "year_to_year_r": 0.12979821781092796,
+      "year_to_year_r": 0.13224875461085006,
       "n_pairs": 448,
       "repeats": "Barely / not"
     },
     {
       "metric": "late_close_dropback_epa",
       "label": "QB late & close (EPA per dropback, Q4/OT, within 8)",
-      "den_2025": 0.08038464125624349,
-      "league_avg_2025": 0.03528457913360982,
-      "den_rank_2025": 14,
+      "den_2025": 0.06575660839048289,
+      "league_avg_2025": 0.025398069998248708,
+      "den_rank_2025": 13,
       "teams": 32,
-      "year_to_year_r": 0.15783000980932532,
+      "year_to_year_r": 0.16479617316133646,
       "n_pairs": 448,
       "repeats": "Weakly"
     },
@@ -232,11 +232,11 @@
     }
   ],
   "wp_model": {
-    "mae_pts": 1.1552070533790464,
-    "p90_err_pts": 2.406177083816577,
+    "mae_pts": 1.10008577394157,
+    "p90_err_pts": 2.4166917887692914,
     "n_train": 366374,
     "n_test": 40778,
-    "ot_untied_mae_pts": 29.229815908649325,
+    "ot_untied_mae_pts": 7.864432901199432,
     "n_ot_untied": 82
   },
   "chance_rates": {
@@ -256,39 +256,39 @@
     "ko_start_2025": 69.0
   },
   "luck": {
-    "den_luck_2025": -0.7483241935882335,
-    "den_luck_rank_2025": 25,
-    "league_luck_sd_2025": 1.0451743605713022,
+    "den_luck_2025": -0.7756402760703099,
+    "den_luck_rank_2025": 26,
+    "league_luck_sd_2025": 1.0613019076082015,
     "den_luck_by_type_2025": {
-      "4th-down conversion": 0.2118140032929837,
-      "Fumble recovery": -0.4729325722984375,
-      "Interception luck": -0.12336837439826952,
-      "Opponent kick": -0.3638372501845102
+      "4th-down conversion": 0.1212978107884105,
+      "Fumble recovery": -0.47624641063079076,
+      "Interception luck": -0.09170165915595103,
+      "Opponent kick": -0.32899001707197867
     },
-    "den_luck_2025_excl_ot": -0.6361550934894487,
+    "den_luck_2025_excl_ot": -0.5618942654857798,
     "den_luck_rank_2025_excl_ot": 24,
     "n_ot_untied_den_2025": 9,
-    "den_luck_close_games": -0.6654764490210912,
+    "den_luck_close_games": -0.7011431705011194,
     "n_decided_by_luck": 0,
-    "luck_year_to_year_r": 0.005305253370391745,
+    "luck_year_to_year_r": 0.015708603511064744,
     "luck_pairs": 96,
     "n_chance_plays_den_2025": 1309,
     "simulation": {
-      "expected_wins": 10.21255,
+      "expected_wins": 10.19065,
       "n_games": 13,
       "p10": 9.0,
       "p90": 11.0,
-      "p_11_or_more": 0.4094,
+      "p_11_or_more": 0.40115,
       "dist": {
         "5": 5e-05,
-        "6": 0.0003,
-        "7": 0.00505,
-        "8": 0.04285,
-        "9": 0.17165,
-        "10": 0.3707,
-        "11": 0.3359,
-        "12": 0.0699,
-        "13": 0.0036
+        "6": 0.00035,
+        "7": 0.0053,
+        "8": 0.04605,
+        "9": 0.1756,
+        "10": 0.3715,
+        "11": 0.3297,
+        "12": 0.06815,
+        "13": 0.0033
       }
     },
     "overlap_close_games": {
@@ -302,48 +302,50 @@
     }
   },
   "luck_2026_close_games": {
-    "den_luck_2025": -0.7483241935882335,
-    "den_luck_rank_2025": 25,
-    "league_luck_sd_2025": 1.0451743605713022,
+    "den_luck_2025": -0.7756402760703099,
+    "den_luck_rank_2025": 26,
+    "league_luck_sd_2025": 1.0613019076082015,
     "den_luck_by_type_2025": {
-      "4th-down conversion": 0.2118140032929837,
-      "Fumble recovery": -0.4729325722984375,
-      "Interception luck": -0.12336837439826952,
-      "Opponent kick": -0.3638372501845102
+      "4th-down conversion": 0.1212978107884105,
+      "Fumble recovery": -0.47624641063079076,
+      "Interception luck": -0.09170165915595103,
+      "Opponent kick": -0.32899001707197867
     },
-    "den_luck_2025_excl_ot": -0.6361550934894487,
+    "den_luck_2025_excl_ot": -0.5618942654857798,
     "den_luck_rank_2025_excl_ot": 24,
     "n_ot_untied_den_2025": 9,
-    "den_luck_close_games": 1.0985547847761667,
+    "den_luck_close_games": 1.2970152424280925,
     "n_decided_by_luck": 0,
-    "luck_year_to_year_r": 0.005305253370391745,
+    "luck_year_to_year_r": 0.015708603511064744,
     "luck_pairs": 96,
     "n_chance_plays_den_2025": 1309,
     "simulation": {
-      "expected_wins": 6.17475,
-      "n_games": 8,
+      "expected_wins": 6.17285,
+      "n_games": 9,
       "p10": 5.0,
       "p90": 8.0,
       "p_11_or_more": 0.0,
       "dist": {
+        "1": 5e-05,
         "2": 0.001,
-        "3": 0.009,
-        "4": 0.06205,
-        "5": 0.1874,
-        "6": 0.33315,
-        "7": 0.29755,
-        "8": 0.10985
+        "3": 0.0106,
+        "4": 0.0648,
+        "5": 0.19755,
+        "6": 0.3196,
+        "7": 0.2853,
+        "8": 0.11255,
+        "9": 0.00855
       }
     }
   },
   "span_2024_2026": {
     "os_wins": 20.0,
-    "os_games": 28,
-    "exp": 15.858656223686436,
-    "p_at_least": 0.08039807024203291
+    "os_games": 29,
+    "exp": 16.326747095146242,
+    "p_at_least": 0.11620256233967503
   },
   "live": {
-    "p_all_close_wins": 0.006295117413290272
+    "p_all_close_wins": 0.02873753641472922
   },
   "denver_by_season": [
     {
@@ -354,17 +356,17 @@
       "pf": 357.0,
       "pa": 413.0,
       "pyth_wins": 7.046731932758842,
-      "epa_wins": 6.8589354458708724,
-      "net_epa": -0.06375156165033664,
+      "epa_wins": 7.017261393612283,
+      "net_epa": -0.04962110241770122,
       "net_epa_rank": 25,
       "os_games": 9,
       "os_wins": 5.0,
       "os_record": "5-4",
-      "exp_os_pct": 0.4521014551192899,
-      "exp_os_wins": 4.068913096073609,
-      "q4_net": 0.11860717465907268,
+      "exp_os_pct": 0.45659865594403953,
+      "exp_os_wins": 4.109387903496356,
+      "q4_net": 0.10474393007531513,
       "q4_rank": 7,
-      "luck": 0.0030965882915695297,
+      "luck": -0.027663967559658473,
       "luck_rank": 16
     },
     {
@@ -375,17 +377,17 @@
       "pf": 425.0,
       "pa": 311.0,
       "pyth_wins": 11.509457895736311,
-      "epa_wins": 11.303196138851433,
-      "net_epa": 0.10783921594038307,
+      "epa_wins": 11.260367165715099,
+      "net_epa": 0.09136405240239505,
       "net_epa_rank": 8,
       "os_games": 7,
       "os_wins": 1.0,
       "os_record": "1-6",
-      "exp_os_pct": 0.5859377834807361,
-      "exp_os_wins": 4.101564484365153,
-      "q4_net": 0.2056626712360468,
+      "exp_os_pct": 0.5851176841091258,
+      "exp_os_wins": 4.09582378876388,
+      "q4_net": 0.16127440790569772,
       "q4_rank": 4,
-      "luck": 1.439270983214562,
+      "luck": 1.6410584370390435,
       "luck_rank": 4
     },
     {
@@ -396,38 +398,38 @@
       "pf": 401.0,
       "pa": 311.0,
       "pyth_wins": 10.985408197636751,
-      "epa_wins": 11.032542618798503,
-      "net_epa": 0.09738941311110727,
+      "epa_wins": 10.942874459217462,
+      "net_epa": 0.08081476120298253,
       "net_epa_rank": 6,
       "os_games": 13,
       "os_wins": 11.0,
       "os_record": "11-2",
-      "exp_os_pct": 0.5777872099918322,
-      "exp_os_wins": 7.511233729893819,
-      "q4_net": 0.21771713229141992,
+      "exp_os_pct": 0.5755011776442498,
+      "exp_os_wins": 7.481515309375247,
+      "q4_net": 0.17902906639425575,
       "q4_rank": 2,
-      "luck": -0.7483241935882335,
-      "luck_rank": 25
+      "luck": -0.7756402760703099,
+      "luck_rank": 26
     },
     {
       "season": 2026,
-      "games": 14,
+      "games": 15,
       "wins": 11.0,
-      "record": "11-3",
-      "pf": 337.0,
-      "pa": 299.0,
-      "pyth_wins": 7.98581252591706,
-      "epa_wins": 7.798826379256501,
-      "net_epa": 0.03706052430234653,
-      "net_epa_rank": 12,
-      "os_games": 8,
+      "record": "11-4",
+      "pf": 357.0,
+      "pa": 323.0,
+      "pyth_wins": 8.385344628234426,
+      "epa_wins": 8.263320118918475,
+      "net_epa": 0.02839011442516351,
+      "net_epa_rank": 13,
+      "os_games": 9,
       "os_wins": 8.0,
-      "os_record": "8-0",
-      "exp_os_pct": 0.5307322511784329,
-      "exp_os_wins": 4.245858009427463,
-      "q4_net": 0.18074888943123812,
-      "q4_rank": 4,
-      "luck": 0.7794586050443811,
+      "os_record": "8-1",
+      "exp_os_pct": 0.5277119996674573,
+      "exp_os_wins": 4.749407997007116,
+      "q4_net": 0.15348789844570043,
+      "q4_rank": 3,
+      "luck": 0.9732162646708645,
       "luck_rank": 4
     }
   ],
@@ -439,39 +441,39 @@
       13.0
     ],
     "pyth_p_actual": 0.09565,
-    "epa_mean": 11.032542618798503,
+    "epa_mean": 10.942874459217462,
     "epa_80": [
-      9.071315661119073,
-      12.993769576477934
+      9.006756532967016,
+      12.878992385467908
     ],
-    "epa_resid_sd": 1.5302956910732137,
-    "epa_p_actual": 0.05343685074398419,
-    "sim_mean": 11.6517,
+    "epa_resid_sd": 1.5107037501954166,
+    "epa_p_actual": 0.045258983944119424,
+    "sim_mean": 11.6011,
     "sim_80": [
       9.0,
       14.0
     ],
-    "sim_p_actual": 0.1472,
+    "sim_p_actual": 0.1416,
     "sim_dist": {
-      "5": 0.0003,
-      "6": 0.00175,
-      "7": 0.0079,
-      "8": 0.0289,
-      "9": 0.0731,
-      "10": 0.1406,
-      "11": 0.2053,
-      "12": 0.22125,
-      "13": 0.1737,
-      "14": 0.10055,
-      "15": 0.03725,
-      "16": 0.00835,
+      "5": 0.0005,
+      "6": 0.002,
+      "7": 0.00885,
+      "8": 0.03155,
+      "9": 0.0776,
+      "10": 0.1422,
+      "11": 0.20505,
+      "12": 0.2199,
+      "13": 0.17075,
+      "14": 0.09625,
+      "15": 0.0364,
+      "16": 0.0079,
       "17": 0.00105
     }
   },
   "margin_model": {
-    "home": 2.016834965759574,
-    "slope": 50.017361524751344,
-    "sd": 12.034239923144547,
+    "home": 2.0156327640591374,
+    "slope": 58.06082972620899,
+    "sd": 12.020983004788535,
     "n": 3903,
     "n_neutral": 53
   },
@@ -479,39 +481,39 @@
     "n_games": 1887,
     "n_neutral": 28,
     "A": {
-      "log_loss": 0.661812659792267,
+      "log_loss": 0.661479603771497,
       "coefs": {
-        "site": 0.14389720070045406,
-        "d_net": 3.7471973945174706
+        "site": 0.1440442008982855,
+        "d_net": 4.359975056523275
       },
       "max_symmetry_gap": 2.220446049250313e-16,
-      "den_exp_wins": 8.047456412475613,
-      "den_rate": 0.6190351086519702,
-      "p_at_least_actual": 0.06813900942397272
+      "den_exp_wins": 8.005894445563197,
+      "den_rate": 0.615838034274092,
+      "p_at_least_actual": 0.06583280739964083
     },
     "B": {
-      "log_loss": 0.6869512105903545,
+      "log_loss": 0.6871922633279759,
       "coefs": {
-        "site": 0.10850410653031578,
-        "d_prev": 1.5009581262221703
+        "site": 0.1083088693569229,
+        "d_prev": 1.70399521363487
       },
       "max_symmetry_gap": 2.220446049250313e-16,
-      "den_exp_wins": 6.971814290843955,
-      "den_rate": 0.5362934069879965,
-      "p_at_least_actual": 0.020696648189639323
+      "den_exp_wins": 6.962438602406714,
+      "den_rate": 0.5355722001851319,
+      "p_at_least_actual": 0.02050704845314115
     },
     "C": {
-      "log_loss": 0.6869993568175151,
+      "log_loss": 0.6871875826017256,
       "coefs": {
-        "site": 0.10922687577810677,
-        "d_prev": 1.3356504477935474,
-        "d_qb": 0.32989671283861416,
-        "d_q4d": -0.2856713729708329
+        "site": 0.10909130546580477,
+        "d_prev": 1.4858354110797662,
+        "d_qb": 0.393190849344396,
+        "d_q4d": -0.25462796861494036
       },
       "max_symmetry_gap": 2.220446049250313e-16,
-      "den_exp_wins": 6.810544917073618,
-      "den_rate": 0.5238880705441245,
-      "p_at_least_actual": 0.01640472040776588
+      "den_exp_wins": 6.845630427792376,
+      "den_rate": 0.5265869559840289,
+      "p_at_least_actual": 0.01727809163652379
     },
     "coin_log_loss": 0.6931471805599453,
     "den_games": 13
@@ -534,8 +536,8 @@
         "den_games": 8,
         "r": -0.04606704885418853,
         "n_pairs": 721,
-        "exp_pct": 0.5561658895155757,
-        "p_at_least": 0.23083824650425147
+        "exp_pct": 0.5536954005805569,
+        "p_at_least": 0.2265117090597297
       },
       {
         "points": 7,
@@ -543,8 +545,8 @@
         "den_games": 11,
         "r": 0.05359870771230799,
         "n_pairs": 736,
-        "exp_pct": 0.5719487997854267,
-        "p_at_least": 0.0857847029371765
+        "exp_pct": 0.5695738189802687,
+        "p_at_least": 0.08334518198593063
       },
       {
         "points": 8,
@@ -552,8 +554,8 @@
         "den_games": 13,
         "r": 0.07689829081790504,
         "n_pairs": 736,
-        "exp_pct": 0.5777872099918322,
-        "p_at_least": 0.041709931105027305
+        "exp_pct": 0.5755011776442498,
+        "p_at_least": 0.04028080322748554
       },
       {
         "points": 10,
@@ -561,8 +563,8 @@
         "den_games": 13,
         "r": 0.10746539386539311,
         "n_pairs": 736,
-        "exp_pct": 0.5833028434839963,
-        "p_at_least": 0.045331321151204564
+        "exp_pct": 0.5808288761044713,
+        "p_at_least": 0.04367619651017686
       }
     ],
     "windows": [
@@ -584,26 +586,26 @@
       }
     ],
     "rolling": {
-      "mae": 1.2312759297839913,
-      "den_pred": 11.032542618798503,
-      "den_gap": 2.9674573812014966,
-      "share_gap_ge": 0.021875,
+      "mae": 1.2157193400387782,
+      "den_pred": 10.942874459217462,
+      "den_gap": 3.057125540782538,
+      "share_gap_ge": 0.01875,
       "n": 320,
-      "n_gap_ge": 7,
+      "n_gap_ge": 6,
       "n_mae": 352
     },
     "specs": [
       {
         "model": "Net EPA per play",
-        "den_exp_wins": 11.032542618798503
+        "den_exp_wins": 10.942874459217462
       },
       {
         "model": "Offence and defence EPA separately",
-        "den_exp_wins": 11.002793661934216
+        "den_exp_wins": 10.918757067319577
       },
       {
         "model": "Net EPA + point differential",
-        "den_exp_wins": 11.027976950725979
+        "den_exp_wins": 11.03009528724272
       }
     ]
   },
@@ -611,7 +613,7 @@
     {
       "confidence": "High",
       "finding": "Denver were a good team, but 14 wins overstated their underlying level.",
-      "evidence": "Points and efficiency both say about 11 wins; 20,000 simulated seasons put the 10th\u201390th percentile range at 9\u201314, with 14 or more wins in 15%. Only 7 of 320 team-seasons from 2015 to 2024 (2.2%) beat an efficiency estimate fitted on earlier seasons by as much."
+      "evidence": "Points and efficiency both say about 11 wins; 20,000 simulated seasons put the 10th\u201390th percentile range at 9\u201314, with 14 or more wins in 14%. Only 6 of 320 team-seasons from 2015 to 2024 (1.9%) beat an efficiency estimate fitted on earlier seasons by as much."
     },
     {
       "confidence": "High",
@@ -621,32 +623,32 @@
     {
       "confidence": "Moderate",
       "finding": "Denver's fourth-quarter success was less repeatable than its overall efficiency.",
-      "evidence": "Across teams, 4th-quarter defence repeats at r = 0.13 and QB late & close at r = 0.16, against 0.41 for efficiency. Adding last season's late-game numbers to a close-game model did not improve its predictions in a look-back test (log loss 0.68700 with them vs 0.68695 without; lower is better)."
+      "evidence": "Across teams, 4th-quarter defence repeats at r = 0.13 and QB late & close at r = 0.16, against 0.41 for efficiency. Adding last season's late-game numbers to a close-game model did not improve its predictions in a look-back test (log loss 0.68719 with them vs 0.68719 without; lower is better)."
     },
     {
       "confidence": "Moderate",
       "finding": "The underlying quality came mainly from the defence.",
-      "evidence": "Defence ranked #1 in success rate allowed and #1 in red-zone TD rate allowed; the offence was #13 in EPA per play."
+      "evidence": "Defence ranked #1 in success rate allowed and #1 in red-zone TD rate allowed; the offence was #14 in EPA per play."
     },
     {
       "confidence": "Still uncertain",
       "finding": "How the roughly 3 extra wins split between chance, coaching, quarterback execution and other situational factors.",
-      "evidence": "Chance plays explain none of them (they went slightly against Denver), but the data can't separate repeatable late-game skill from a hot streak in one season; the 2026 start (8-0 in close games) is too short to settle it."
+      "evidence": "Chance plays explain none of them (they went slightly against Denver), but the data can't separate repeatable late-game skill from a hot streak in one season; the 2026 start (8-1 in close games) is too short to settle it."
     }
   ],
   "live_detail": {
-    "games": 14,
-    "week": 15,
-    "off_rank": 15,
-    "def_rank": 10,
-    "luck": 0.7794586050443811,
+    "games": 15,
+    "week": 16,
+    "off_rank": 14,
+    "def_rank": 12,
+    "luck": 0.9732162646708645,
     "luck_rank": 4,
     "luck_teams": 32,
     "close_by_type": {
-      "4th-down outcomes": 0.3265272622737924,
-      "interception-worthy throws": 0.425316279110483,
-      "fumble recoveries": 0.22716690501239556,
-      "opponents' kicks": 0.11954433837949582
+      "4th-down outcomes": 0.3493367366297464,
+      "interception-worthy throws": 0.5035093616286513,
+      "fumble recoveries": 0.15691106057658616,
+      "opponents' kicks": 0.2872580835931086
     }
   },
   "prereg": {
@@ -656,12 +658,12 @@
     "alpha": 0.1,
     "luck_max": 0.5,
     "min_games": 4,
-    "n": 2,
+    "n": 3,
     "wins": 2,
-    "p_tail": 0.27040000000000003,
-    "luck": -0.6104261105407585,
+    "p_tail": 0.529984,
+    "luck": -0.49947210392588914,
     "status": "pending",
-    "games_left": 3,
+    "games_left": 2,
     "known_close": 6,
     "thresholds": {
       "4": 4,
@@ -670,13 +672,10 @@
       "7": 6,
       "8": 7
     },
-    "reachable": {
-      "4": 4,
-      "5": 5
-    },
-    "close_games_needed": 2,
+    "reachable": {},
+    "close_games_needed": 1,
     "league_one_score_share": 0.5201127337945171,
-    "p_enough_games": 0.5301528286027343
+    "p_enough_games": 0.7697082117338279
   },
   "comeback_baseline": {
     "share_trailed_q4": 0.44598612487611494,
@@ -695,31 +694,31 @@
         "close_better_side": 11
       },
       "2026": {
-        "games": 14,
+        "games": 15,
         "wins": 11,
-        "deserved_wins": 6.786596557276766,
-        "close_games": 8,
+        "deserved_wins": 7.308096995649622,
+        "close_games": 9,
         "close_wins": 8,
-        "close_deserved_wins": 3.933516325907115,
-        "close_better_side": 4
+        "close_deserved_wins": 4.455016764279971,
+        "close_better_side": 5
       }
     },
     "example_rebuilt": 0.7691204817661877,
     "example_published": 0.749
   },
   "scale": {
-    "games": 6723,
-    "plays": 766826
+    "games": 6739,
+    "plays": 769421
   },
   "late_game_benchmark": {
     "n_wins": 2018,
-    "league_mean": -0.3167101890407851,
-    "league_share_positive": 0.48067393458870167,
+    "league_mean": -0.26186841538215405,
+    "league_share_positive": 0.48315163528245786,
     "den_n": 11,
-    "den_mean": 4.336304860383601,
-    "den_total": 47.69935346421961,
+    "den_mean": 3.5405307988268193,
+    "den_total": 38.94583878709501,
     "den_positive": 7,
-    "top2_share": 0.6200004017237607,
+    "top2_share": 0.653213455910387,
     "top2": [
       "Wk 5 @ PHI",
       "Wk 7 vs NYG"
@@ -729,40 +728,40 @@
     "big_best": {
       "team": "IND",
       "season": 2012,
-      "mean": 2.86811826750773
+      "mean": 2.5655474693173854
     },
     "lowest": {
       "game": "Wk 11 vs KC",
-      "late": -6.177457175382223,
+      "late": -4.875576962318011,
       "other_bucket": "Special teams & kicks",
-      "other_value": 9.931543726974846
+      "other_value": 7.457611734111419
     },
     "by_game": {
-      "Wk 1 vs TEN": 9.582550464605447,
-      "Wk 5 @ PHI": 18.625972922870854,
-      "Wk 6 @ NYJ": 2.8208169762917583,
-      "Wk 7 vs NYG": 10.947645386908963,
-      "Wk 9 @ HOU": 9.258362260095712,
-      "Wk 10 vs LV": -0.994969529381911,
-      "Wk 11 vs KC": -6.177457175382223,
-      "Wk 13 @ WAS": -1.429234390016021,
-      "Wk 14 @ LV": -3.313040696932161,
-      "Wk 15 vs GB": 1.6719912027500072,
-      "Wk 17 @ KC": 6.706716042409182
+      "Wk 1 vs TEN": 6.8139615798733235,
+      "Wk 5 @ PHI": 15.440208387034563,
+      "Wk 6 @ NYJ": 1.5938738516267947,
+      "Wk 7 vs NYG": 9.999737560412568,
+      "Wk 9 @ HOU": 8.208796884642538,
+      "Wk 10 vs LV": -0.9625340218639917,
+      "Wk 11 vs KC": -4.875576962318011,
+      "Wk 13 @ WAS": -1.3322061439999078,
+      "Wk 14 @ LV": -4.027370262052618,
+      "Wk 15 vs GB": 1.9709760472991098,
+      "Wk 17 @ KC": 6.1159718664406455
     }
   },
   "model_a_leave_out": {
     "n_games": 1887,
-    "full": 8.047456412475613,
-    "den_removed": 8.049530841097312,
-    "all_removed_refit": 7.611938161911271,
-    "p_at_least_actual": 0.043548186119869166,
-    "slope_full": 3.7471973945174706,
-    "slope_refit": 2.5724558867043714
+    "full": 8.005894445563197,
+    "den_removed": 8.002175705236656,
+    "all_removed_refit": 7.566110694436054,
+    "p_at_least_actual": 0.041562336621279526,
+    "slope_full": 4.359975056523275,
+    "slope_refit": 2.974566329288229
   },
   "data_manifest": {
-    "file": "outputs/manifests/data_2026-12-22_week15.json",
+    "file": "outputs/manifests/data_2026-12-29_week16.json",
     "files": 26,
-    "rows": 1132832
+    "rows": 1141051
   }
 }

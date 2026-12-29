@@ -1,0 +1,223 @@
+{
+ "python": "3.12.10",
+ "packages": {
+  "matplotlib": "3.11.2",
+  "nflreadpy": "0.1.5",
+  "numpy": "2.5.4",
+  "pandas": "3.0.6",
+  "polars": "2.0.0",
+  "pyarrow": "26.0.0",
+  "scikit-learn": "1.9.1",
+  "scipy": "1.18.1"
+ },
+ "files": [
+  {
+   "file": "ftn_2022.parquet",
+   "rows": 41643,
+   "bytes": 94249,
+   "sha256": "1626b343980badd0e12b2a1fbe86c20ca13b0d69a9cec735171cf4c92d855c48",
+   "saved": "2026-12-29T17:47:58Z",
+   "downloaded": "2026-12-29T17:47:58Z"
+  },
+  {
+   "file": "ftn_2023.parquet",
+   "rows": 48225,
+   "bytes": 105786,
+   "sha256": "dd8dfdc3b66f750bed793e906c5481991d0c1456e3fee027ba3fc3b30e104daa",
+   "saved": "2026-12-29T17:47:59Z",
+   "downloaded": "2026-12-29T17:47:59Z"
+  },
+  {
+   "file": "ftn_2024.parquet",
+   "rows": 48031,
+   "bytes": 105240,
+   "sha256": "b0a3949cc2ed3b33ef8a5652679e7a3eb5a9379d0fb01fed748f742df6543364",
+   "saved": "2026-12-29T17:47:59Z",
+   "downloaded": "2026-12-29T17:47:59Z"
+  },
+  {
+   "file": "ftn_2025.parquet",
+   "rows": 47316,
+   "bytes": 104157,
+   "sha256": "58ef20b5725d34e9a86cc23fb9097c9665b0ba2d5f6b04939d90f44bf689af5c",
+   "saved": "2026-12-29T17:47:59Z",
+   "downloaded": "2026-12-29T17:47:59Z"
+  },
+  {
+   "file": "ftn_2026.parquet",
+   "rows": 40381,
+   "bytes": 92151,
+   "sha256": "e81819611d9373e7253ffd1bdbc6002594e9c44186ca667f8af20424c837cc96",
+   "saved": "2026-12-29T17:47:59Z",
+   "downloaded": "2026-12-29T17:47:59Z"
+  },
+  {
+   "file": "injuries_2025.parquet",
+   "rows": 6068,
+   "bytes": 36028,
+   "sha256": "32587638df5b0b447b8030f77a5d780ab918d2a6b19ea909923399d2500acb21",
+   "saved": "2026-12-29T17:48:17Z",
+   "downloaded": "2026-12-29T17:48:17Z"
+  },
+  {
+   "file": "meter_2025.parquet",
+   "rows": 48771,
+   "bytes": 608947,
+   "sha256": "b541dd6b806ead8991976820a5eeff291060ef1bec0755029de0d4e665df8bc4",
+   "saved": "2026-12-29T17:48:18Z",
+   "downloaded": "2026-12-29T17:48:18Z"
+  },
+  {
+   "file": "meter_2026.parquet",
+   "rows": 41761,
+   "bytes": 525498,
+   "sha256": "d8b1b99d20892dc935bd088f40941b1832c8825e43b14d19119926359e79b8c5",
+   "saved": "2026-12-29T17:48:18Z",
+   "downloaded": "2026-12-29T17:48:18Z"
+  },
+  {
+   "file": "pbp_2010.parquet",
+   "rows": 46892,
+   "bytes": 4739449,
+   "sha256": "3de64619aa124317123ea8322034bb96e16ab78deeabc40474286f2984bba584",
+   "saved": "2026-12-29T17:47:41Z",
+   "downloaded": "2026-12-29T17:47:41Z"
+  },
+  {
+   "file": "pbp_2011.parquet",
+   "rows": 47434,
+   "bytes": 4763741,
+   "sha256": "5439a7d5d158cc24dc31c6e4fe96b53d3a3e623e406cd4b9c171d0b2eeaf9589",
+   "saved": "2026-12-29T17:47:42Z",
+   "downloaded": "2026-12-29T17:47:42Z"
+  },
+  {
+   "file": "pbp_2012.parquet",
+   "rows": 47834,
+   "bytes": 4802300,
+   "sha256": "db252a327b9405f1bfe649d14b3955d80a9d1919dfb0f3976eb698b7a111f38e",
+   "saved": "2026-12-29T17:47:43Z",
+   "downloaded": "2026-12-29T17:47:43Z"
+  },
+  {
+   "file": "pbp_2013.parquet",
+   "rows": 48158,
+   "bytes": 4827543,
+   "sha256": "dd1c441ef2298b1aa2aeb0ffdce003e9c494302583e60d7a978b5961c0e460fa",
+   "saved": "2026-12-29T17:47:45Z",
+   "downloaded": "2026-12-29T17:47:45Z"
+  },
+  {
+   "file": "pbp_2014.parquet",
+   "rows": 47629,
+   "bytes": 4790005,
+   "sha256": "8e7ccbf65f87fe8f907d58b586dbf5fcf333c06738ad3ed3474cf854cf677f84",
+   "saved": "2026-12-29T17:47:46Z",
+   "downloaded": "2026-12-29T17:47:46Z"
+  },
+  {
+   "file": "pbp_2015.parquet",
+   "rows": 48122,
+   "bytes": 4846881,
+   "sha256": "fbcd022f8605236ac7a6d211ba029284869ac91b4aaa5cee727fdb1f93de7774",
+   "saved": "2026-12-29T17:47:47Z",
+   "downloaded": "2026-12-29T17:47:47Z"
+  },
+  {
+   "file": "pbp_2016.parquet",
+   "rows": 47651,
+   "bytes": 4739512,
+   "sha256": "32517dd2756d3a72f4e506837835b2e3ecda1d73dcab19eb3b987fcb5253b426",
+   "saved": "2026-12-29T17:47:48Z",
+   "downloaded": "2026-12-29T17:47:48Z"
+  },
+  {
+   "file": "pbp_2017.parquet",
+   "rows": 47245,
+   "bytes": 4685251,
+   "sha256": "ec6028bd3e01b57284683d56537a004f9948ffa4b27fd25507b97ba2368f6fa9",
+   "saved": "2026-12-29T17:47:49Z",
+   "downloaded": "2026-12-29T17:47:49Z"
+  },
+  {
+   "file": "pbp_2018.parquet",
+   "rows": 47109,
+   "bytes": 4667131,
+   "sha256": "65dfec4d736c352014a9b0f1011d7725a500d3a735b9f2b7e9f6707a684e643e",
+   "saved": "2026-12-29T17:47:50Z",
+   "downloaded": "2026-12-29T17:47:50Z"
+  },
+  {
+   "file": "pbp_2019.parquet",
+   "rows": 47260,
+   "bytes": 4691761,
+   "sha256": "e228a23360ad7dedd39639b3e296aff98a8f4653c745de47061fcaf7aecbfb00",
+   "saved": "2026-12-29T17:47:51Z",
+   "downloaded": "2026-12-29T17:47:51Z"
+  },
+  {
+   "file": "pbp_2020.parquet",
+   "rows": 47705,
+   "bytes": 4672237,
+   "sha256": "1f0eadbd80fd44bfcf27adfd842c96ec220c0a02e886086978e5e6984a03f4fb",
+   "saved": "2026-12-29T17:47:52Z",
+   "downloaded": "2026-12-29T17:47:52Z"
+  },
+  {
+   "file": "pbp_2021.parquet",
+   "rows": 49922,
+   "bytes": 4903725,
+   "sha256": "762a7eba26abd8057ae3ddd387d4aea8f7e53f91bc7f2931dcf1e2793409e13f",
+   "saved": "2026-12-29T17:47:53Z",
+   "downloaded": "2026-12-29T17:47:53Z"
+  },
+  {
+   "file": "pbp_2022.parquet",
+   "rows": 49434,
+   "bytes": 4831930,
+   "sha256": "205b1cb389f4e7183da3328a4398ae784450efcad8e8028f3455d3d8d4a00fc7",
+   "saved": "2026-12-29T17:47:54Z",
+   "downloaded": "2026-12-29T17:47:54Z"
+  },
+  {
+   "file": "pbp_2023.parquet",
+   "rows": 49665,
+   "bytes": 4827025,
+   "sha256": "22393ef43cc76b108d74420c6fae24d9a3db3f544efcde69f269bebc61682483",
+   "saved": "2026-12-29T17:47:55Z",
+   "downloaded": "2026-12-29T17:47:55Z"
+  },
+  {
+   "file": "pbp_2024.parquet",
+   "rows": 49492,
+   "bytes": 4866701,
+   "sha256": "69c3e90b2e97f9952c48b5409124d365f7a60a8bea85b5bfc02ec8a277a41e64",
+   "saved": "2026-12-29T17:47:56Z",
+   "downloaded": "2026-12-29T17:47:56Z"
+  },
+  {
+   "file": "pbp_2025.parquet",
+   "rows": 48771,
+   "bytes": 4874133,
+   "sha256": "2607c96aa0e60d54d1c8872125244ee335e0e90f85e649c5b6be821f60e62fe1",
+   "saved": "2026-12-29T17:47:57Z",
+   "downloaded": "2026-12-29T17:47:57Z"
+  },
+  {
+   "file": "pbp_2026.parquet",
+   "rows": 41761,
+   "bytes": 4208027,
+   "sha256": "c540461ac2b279cee44ec44de168327e6294a329826537719ed398eb97deb461",
+   "saved": "2026-12-29T17:47:58Z",
+   "downloaded": "2026-12-29T17:47:58Z"
+  },
+  {
+   "file": "schedules.parquet",
+   "rows": 6771,
+   "bytes": 489138,
+   "sha256": "68ceb5fae21b1fda412c502307f554caeb7c367f6367cbe4d9c3d766b2769374",
+   "saved": "2026-12-29T17:47:40Z",
+   "downloaded": "2026-12-29T17:47:40Z"
+  }
+ ]
+}
