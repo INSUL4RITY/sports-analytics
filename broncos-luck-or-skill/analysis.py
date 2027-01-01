@@ -115,6 +115,7 @@ FIT = range(2010, 2025)          # seasons used to fit every model (Denver 2025 
 CACHED_ONLY = False              # set by --cached: use the saved data files as they are
 PBP_FIRST = 2010
 FTN_FIRST = 2022                 # FTN charting (interception-worthy throws) starts in 2022
+MIN_CHARTED = 0.90               # share of a game's passes FTN must have charted (lowest in 2022-2025: 95.6%)
 WP_TRAIN = range(2016, 2025)     # seasons used to train the win-probability stand-in model
 FRANCHISE = {"OAK": "LV", "SD": "LAC", "STL": "LA"}   # relocated teams keep one code
 N_SIMS = 20_000
@@ -236,6 +237,41 @@ def load_all(refresh: bool):
                 "fumble_recovery_1_team", "td_team"]:
         pbp[col] = pbp[col].replace(FRANCHISE)
     return sched, pbp, ftn
+
+
+def charting_gaps(sched: pd.DataFrame, pbp: pd.DataFrame, ftn: pd.DataFrame) -> pd.Series:
+    """This season's finished games that FTN hasn't (fully) charted yet: game_id -> share of passes charted.
+
+    Charting can arrive a couple of days after the plays do. Until then the luck measure has no throws to
+    judge in that game, so its interceptions would pass as zero luck instead of as missing."""
+    done = sched[(sched.season == LIVE) & sched.home_score.notna() & sched.away_score.notna()].game_id
+    throws = pbp[(pbp.season == LIVE) & (pbp.pass_attempt == 1) & (pbp.sack != 1)
+                 & (pbp.play_type == "pass") & (pbp.penalty != 1)]
+    charted = set(zip(ftn.nflverse_game_id, ftn.nflverse_play_id.astype(float)))
+    hit = pd.Series([key in charted for key in zip(throws.game_id, throws.play_id.astype(float))],
+                    index=throws.index, dtype=float)
+    share = hit.groupby(throws.game_id).mean().reindex(done, fill_value=0.0)   # no plays at all counts as 0
+    return share[share < MIN_CHARTED]
+
+
+def check_charting(sched: pd.DataFrame, pbp: pd.DataFrame, ftn: pd.DataFrame) -> None:
+    """Stop if a Denver game is missing its charting; only warn if it's another team's game."""
+    gaps = charting_gaps(sched, pbp, ftn)
+    if gaps.empty:
+        return
+    teams = sched.drop_duplicates("game_id").set_index("game_id").loc[gaps.index]
+    ours = ((teams.home_team == TEAM) | (teams.away_team == TEAM)).to_numpy()
+
+    def names(g):
+        return ", ".join(f"{k} ({v:.0%} of passes charted)" for k, v in g.items())
+
+    if (~ours).any():
+        print(f"WARNING: charting missing for {names(gaps[~ours])}. "
+              f"{TEAM}'s luck rank could move slightly once it arrives.")
+    if ours.any():
+        raise SystemExit(f"Stopped: charting missing for {names(gaps[ours])}, so its interception luck would wrongly "
+                         "count as zero. No results were changed. Charting usually arrives within about two days; "
+                         f"then delete data/raw/ftn_{LIVE}.parquet and run again to fetch it.")
 
 
 # ---------------------------------------------------------------------------
@@ -1974,6 +2010,7 @@ def main():
 
     print("Loading nflverse data ...")
     sched, pbp, ftn = load_all(args.refresh)
+    check_charting(sched, pbp, ftn)   # before anything is calculated or written
     tg = team_games(sched)
     ts = team_seasons(tg)
     epa = epa_team_seasons(pbp)
